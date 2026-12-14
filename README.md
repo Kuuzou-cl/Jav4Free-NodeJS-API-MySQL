@@ -16,7 +16,7 @@ npm start              # or: npm run dev (restarts on file changes)
 ```
 
 The server listens on `PORT` (default `8080`). All configuration (database, JWT secret,
-password AES key, Cloudflare R2 / Images) is read from environment variables; see
+password AES key, Bunny CDN base URL) is read from environment variables; see
 `.env.example`. `.env` is git-ignored and must never be committed.
 
 `PASSWORD_AES_KEY` must stay the same key that existing users registered with, otherwise

@@ -26,8 +26,8 @@ function buildSsl() {
   if (String(env.DB_SSL ?? 'true').toLowerCase() === 'false') {
     return undefined;
   }
-  const caPath = env.DB_SSL_CA || path.join(__dirname, 'ca-certificate.crt');
-  return fs.existsSync(caPath) ? { ca: fs.readFileSync(caPath) } : {};
+  // TLS with the system CAs, or with the CA file at DB_SSL_CA if set.
+  return env.DB_SSL_CA ? { ca: fs.readFileSync(env.DB_SSL_CA) } : {};
 }
 
 const config = {
@@ -53,16 +53,6 @@ const config = {
   },
   // Public CDN (Bunny) where idol images live as <base><file name>, e.g. kaede-karen.jpg
   idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/'),
-  cloudflare: {
-    accountId: env.CLOUDFLARE_ACCOUNT_ID,
-    imagesToken: env.CLOUDFLARE_IMAGES_TOKEN,
-    r2: {
-      endpoint: env.R2_ENDPOINT || (env.CLOUDFLARE_ACCOUNT_ID ? `https://${env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com` : undefined),
-      accessKeyId: env.R2_ACCESS_KEY_ID,
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-      bucket: env.R2_BUCKET || 'jav'
-    }
-  },
   listPerPageJavs: 20,
   listPerPageScenes: 20,
   listPerPageIdols: 18

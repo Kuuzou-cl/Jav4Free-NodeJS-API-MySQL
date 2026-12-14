@@ -100,15 +100,6 @@ router.post('/newJav', helper.isLoggedIn, async function (req, res, next) {
   }
 });
 
-/* New Image Javs*/
-router.post('/generateUploadUrl', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await javs.generateUploadUrl());  
-  } catch (error) {
-    next(error)
-  }
-});
-
 /* New Favorite Javs*/
 router.post('/addFavorite', helper.isLoggedIn, async function (req, res, next) {
   try {

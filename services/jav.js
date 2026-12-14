@@ -294,30 +294,6 @@ async function newJav(title = 'error', code = 'error', release_date = 'error', p
     }
 }
 
-async function generateUploadUrl() {
-    const { accountId, imagesToken } = config.cloudflare;
-    if (!accountId || !imagesToken) {
-        throw new Error('Cloudflare Images is not configured (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_IMAGES_TOKEN).');
-    }
-
-    const formdata = new FormData();
-    formdata.append("requireSignedURLs", "True");
-    formdata.append("metadata", "{\"key\":\"value\"}");
-
-    const responseCloudflare = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/images/v2/direct_upload`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${imagesToken}` },
-        body: formdata,
-        redirect: "follow"
-    });
-
-    const urlData = await responseCloudflare.json();
-
-    return {
-        Response: urlData
-    }
-}
-
 async function addFavorite(id = 1, token) {
     try {
         const decoded = helper.verifyToken(token);
@@ -402,7 +378,6 @@ module.exports = {
     getHistoryJav,
     updateJav,
     newJav,
-    generateUploadUrl,
     addFavorite,
     deleteFavorite,
     checkFavorite,
