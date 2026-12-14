@@ -12,6 +12,9 @@
     "dev": "node --watch jav4free.js",
     "db:init": "node database/init.js",
     "db:seed": "node database/init.js --seed",
+    "db:import-idols": "node database/import-idols.js",
+    "db:move-idol-posters": "node database/move-idol-posters.js",
+    "bunny:upload": "node scripts/bunny-stream-upload.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
