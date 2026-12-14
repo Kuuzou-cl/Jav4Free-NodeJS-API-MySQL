@@ -2,12 +2,20 @@
 USE jav;
 
 INSERT IGNORE INTO category (id, name) VALUES
-  (1, 'Drama'), (2, 'Romance'), (3, 'Comedy'), (4, 'School'), (5, 'Office'), (6, 'Outdoor');
-
-INSERT IGNORE INTO idol (id, name, poster, hide) VALUES
-  (1, 'Sample Idol A', 'https://placehold.co/300x400?text=Idol+A', 0),
-  (2, 'Sample Idol B', 'https://placehold.co/300x400?text=Idol+B', 0),
-  (3, 'Sample Idol C', 'https://placehold.co/300x400?text=Idol+C', 0);
+  (1,'Solowork'), (2,'Big Tits'), (3,'Documentary'), (4,'Censored'), (5,'Model'), (6,'Creampie'),
+  (7,'Beautiful Girl'), (8,'Slut'), (9,'Slender'), (10,'Petite'), (11,'Submissive Men'), (12,'Shaved'),
+  (13,'Small Tits'), (14,'Lolicon'), (15,'POV'), (16,'Office Lady'), (17,'Pantyhose'), (18,'Cuckold'),
+  (19,'Bath'), (20,'Netorare'), (21,'Cheating'), (22,'Drunk'), (23,'3P, 4P'), (24,'Hardcore'),
+  (25,'Gal'), (26,'Promiscuity'), (27,'Tanned'), (28,'Cowgirl'), (29,'Abuse'), (30,'Drama'),
+  (31,'Confinement'), (32,'Drugged'), (33,'Married Woman'), (34,'Lotion'), (35,'Cosplay'), (36,'Restraint'),
+  (37,'Mature Woman'), (38,'School Girls'), (39,'Forced'), (40,'Female Teacher'), (41,'Titty Fuck'), (42,'Facial'),
+  (43,'Squirting'), (44,'Blowjob'), (45,'Sweat'), (46,'Fan Appreciation'), (47,'Lingerie'), (48,'Huge Butt'),
+  (49,'Female Boss'), (50,'Older Sister'), (51,'Molester'), (52,'Chikan'), (53,'Incest'), (54,'Deep Throating'),
+  (55,'Very Small Girl'), (56,'Adopted Daughter'), (57,'Little Sister'), (58,'Lesbian'), (59,'Amateur'), (60,'Female College Student'),
+  (61,'Tsundere'), (62,'Widow'), (63,'Uniform'), (64,'Mother'), (65,'Nampa'), (66,'Prostitute'),
+  (67,'Bukkake'), (68,'Gangbang'), (69,'Hot Spring'), (70,'SM'), (71,'Huge Cock'), (72,'Bloomers'),
+  (73,'Black Actor'), (74,'BBC'), (75,'Anal'), (76,'Shotacon'), (77,'Stewardess'), (78,'Transsexual'),
+  (79,'Outdoors'), (80,'Debut Production'), (81,'Nurse');
 
 INSERT IGNORE INTO jav (id, code, title, release_date, video, static, preview, poster, vtt, hide) VALUES
   (1, 'TEST-001', 'Sample title one',   '2024-01-10', '', '', '', 'https://placehold.co/800x540?text=TEST-001', '', 0),
@@ -19,9 +27,6 @@ INSERT IGNORE INTO jav (id, code, title, release_date, video, static, preview, p
 
 INSERT IGNORE INTO jav_category (jav_id, category_id) VALUES
   (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 1), (4, 6), (4, 2), (5, 1), (5, 4), (6, 3);
-
-INSERT IGNORE INTO jav_idol (jav_id, idol_id) VALUES
-  (1, 1), (2, 2), (3, 3), (4, 1), (5, 2), (6, 3);
 
 -- A few views in the current week so the weekly top has data.
 INSERT INTO jav_view (jav_id, creation)
