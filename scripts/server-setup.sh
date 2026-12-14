@@ -39,8 +39,7 @@ echo "== .env"
 if [ ! -f .env ]; then
   cat > .env <<ENV
 PORT=8080
-DB_HOST=127.0.0.1
-DB_PORT=3306
+DB_SOCKET=/var/run/mysqld/mysqld.sock
 DB_USER=jav4free
 DB_PASSWORD=$(openssl rand -hex 24)
 DB_NAME=jav

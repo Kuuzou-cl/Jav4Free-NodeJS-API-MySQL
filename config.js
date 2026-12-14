@@ -33,7 +33,10 @@ function buildSsl() {
 const config = {
   port: toInt(env.PORT, 8080),
   db: {
-    host: required('DB_HOST'),
+    // DB_SOCKET (Unix socket, e.g. /var/run/mysqld/mysqld.sock) replaces DB_HOST/DB_PORT
+    // when MySQL runs on the same server.
+    socketPath: env.DB_SOCKET || undefined,
+    host: env.DB_SOCKET ? undefined : required('DB_HOST'),
     port: toInt(env.DB_PORT, 3306),
     user: required('DB_USER'),
     password: required('DB_PASSWORD'),
