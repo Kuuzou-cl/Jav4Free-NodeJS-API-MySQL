@@ -18,6 +18,10 @@ function toInt(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function withTrailingSlash(url) {
+  return url.endsWith('/') ? url : `${url}/`;
+}
+
 function buildSsl() {
   if (String(env.DB_SSL ?? 'true').toLowerCase() === 'false') {
     return undefined;
@@ -47,6 +51,8 @@ const config = {
     origin: env.CORS_ORIGIN || '*',
     credentials: false
   },
+  // Public CDN (Bunny) where idol images live as <base><file name>, e.g. kaede-karen.jpg
+  idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/'),
   cloudflare: {
     accountId: env.CLOUDFLARE_ACCOUNT_ID,
     imagesToken: env.CLOUDFLARE_IMAGES_TOKEN,
