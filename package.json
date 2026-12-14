@@ -1,0 +1,28 @@
+{
+  "name": "jav4free-nodejs-api-mysql",
+  "version": "1.1.0",
+  "description": "REST API (Express + MySQL) for the Jav4Free Nuxt 3 frontend",
+  "main": "jav4free.js",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node jav4free.js",
+    "dev": "node --watch jav4free.js",
+    "db:init": "node database/init.js",
+    "db:seed": "node database/init.js --seed",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.26.6"
+  }
+}
