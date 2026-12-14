@@ -4,7 +4,8 @@ module.exports = {
             name: 'Jav4Free API',
             exec_mode: 'cluster',
             instances: 'max',
-            script: 'jav4free.js'
+            script: 'jav4free.js',
+            cwd: __dirname
         }
     ]
 }

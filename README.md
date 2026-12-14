@@ -44,3 +44,19 @@ pm2 start ecosystem.config.js
 
 `ecosystem.config.js` runs one process per CPU; each process opens up to `DB_POOL_SIZE`
 MySQL connections, so keep `CPUs × DB_POOL_SIZE` under the database's connection limit.
+
+## Deployment (VPS)
+
+The API runs on an Ubuntu VPS in `/opt/jav4free` (pm2 behind nginx on port 80, MySQL on
+the same server). First-time setup, as root on the server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kuuzou-cl/Jav4Free-NodeJS-API-MySQL/main/scripts/server-setup.sh -o server-setup.sh
+bash server-setup.sh [data.sql]
+```
+
+After that, every push to `main` deploys automatically: `.github/workflows/deploy.yml`
+connects over SSH with a key that can only run `scripts/deploy.sh`, which pulls `main`,
+runs `npm ci`, applies `database/schema.sql` and reloads pm2. It needs the repository
+secrets `VPS_HOST`, `VPS_SSH_KEY` and `VPS_KNOWN_HOSTS` (see the workflow file).
+A deploy can also be started by hand from the Actions tab (Run workflow).

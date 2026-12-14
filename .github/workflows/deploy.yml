@@ -1,0 +1,33 @@
+# Deploys to the VPS on every push to main. Repository secrets (Settings > Secrets and
+# variables > Actions):
+#   VPS_HOST         server IP
+#   VPS_SSH_KEY      private key whose public key is in the server's authorized_keys,
+#                    restricted to: command="bash /opt/jav4free/scripts/deploy.sh"
+#   VPS_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <server IP>
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Deploy over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "root@$VPS_HOST"
