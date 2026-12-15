@@ -1,5 +1,5 @@
 // Points every idol poster to IDOL_POSTER_BASE_URL (Bunny CDN by default), keeping the
-// file name: https://<old host>/idol/kaede-karen.jpg -> https://jav4free-images.b-cdn.net/kaede-karen.jpg
+// file name: https://<old host>/idol/kaede-karen.jpg -> https://jav4free-images.b-cdn.net/idols/kaede-karen.jpg
 //   npm run db:move-idol-posters               -> checks each new URL on the CDN, then updates
 //   npm run db:move-idol-posters -- --dry-run  -> only reports what would change
 // Rows whose image is not found on the CDN are left untouched (use --force to update them anyway).

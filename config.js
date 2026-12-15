@@ -54,8 +54,8 @@ const config = {
     origin: env.CORS_ORIGIN || '*',
     credentials: false
   },
-  // Public CDN (Bunny) where idol images live as <base><file name>, e.g. kaede-karen.jpg
-  idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/'),
+  // Public CDN (Bunny) where idol images live as <base><file name>, e.g. idols/kaede-karen.jpg
+  idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/idols/'),
   listPerPageJavs: 20,
   listPerPageScenes: 20,
   listPerPageIdols: 18
