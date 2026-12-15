@@ -200,7 +200,7 @@ async function getAllJavByPage(page = 1) {
 async function getJavById(id = 0) {
 
     const rowsJav = await db.query(
-        `SELECT id, code, title, DATE_FORMAT(release_date,'%Y-%m-%d') as release_date, video,static, preview, poster,vtt,hide FROM jav.jav j where j.id = ?`,
+        `SELECT id, code, title, DATE_FORMAT(release_date,'%Y-%m-%d') as release_date, video, poster, hide FROM jav.jav j where j.id = ?`,
         [id]
     );
 
@@ -223,7 +223,7 @@ async function getJavById(id = 0) {
     }
 }
 
-async function updateJav(id = 0, title = 'error', code = 'error', release_date = 'error', video = '', static = '', preview = '', poster = '', vtt = '', hide = 1, categories = [], idols = []) {
+async function updateJav(id = 0, title = 'error', code = 'error', release_date = 'error', video = '', poster = '', hide = 1, categories = [], idols = []) {
 
     const rows = await db.query(
         `SELECT * FROM jav.jav where id = ?`,
@@ -240,8 +240,8 @@ async function updateJav(id = 0, title = 'error', code = 'error', release_date =
     if (data.Javs.length > 0 && (data2.Javs.length == 0 || data.Javs[0].id == data2.Javs[0].id)) {
         return db.transaction(async tx => {
             const result = await tx.query(
-                `UPDATE jav.jav set code = ?, title = ?, release_date = ?, video = ?, static = ?, preview = ?, poster = ?, vtt = ?, hide = ? WHERE id = ?`,
-                [code, title, release_date, video, static, preview, poster, vtt, hide, id]
+                `UPDATE jav.jav set code = ?, title = ?, release_date = ?, video = ?, poster = ?, hide = ? WHERE id = ?`,
+                [code, title, release_date, video, poster, hide, id]
             );
             const newRows = await tx.query(
                 `SELECT * FROM jav.jav where id = ?`,

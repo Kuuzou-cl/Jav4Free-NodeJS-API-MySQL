@@ -17,13 +17,13 @@ INSERT IGNORE INTO category (id, name) VALUES
   (73,'Black Actor'), (74,'BBC'), (75,'Anal'), (76,'Shotacon'), (77,'Stewardess'), (78,'Transsexual'),
   (79,'Outdoors'), (80,'Debut Production'), (81,'Nurse');
 
-INSERT IGNORE INTO jav (id, code, title, release_date, video, static, preview, poster, vtt, hide) VALUES
-  (1, 'TEST-001', 'Sample title one',   '2024-01-10', '', '', '', 'https://placehold.co/800x540?text=TEST-001', '', 0),
-  (2, 'TEST-002', 'Sample title two',   '2024-02-14', '', '', '', 'https://placehold.co/800x540?text=TEST-002', '', 0),
-  (3, 'TEST-003', 'Sample title three', '2024-03-20', '', '', '', 'https://placehold.co/800x540?text=TEST-003', '', 0),
-  (4, 'TEST-004', 'Sample title four',  '2024-04-05', '', '', '', 'https://placehold.co/800x540?text=TEST-004', '', 0),
-  (5, 'TEST-005', 'Sample title five',  '2024-05-18', '', '', '', 'https://placehold.co/800x540?text=TEST-005', '', 0),
-  (6, 'TEST-006', 'Hidden sample',      '2024-06-01', '', '', '', 'https://placehold.co/800x540?text=TEST-006', '', 1);
+INSERT IGNORE INTO jav (id, code, title, release_date, video, poster, hide) VALUES
+  (1, 'TEST-001', 'Sample title one',   '2024-01-10', '', 'https://placehold.co/800x540?text=TEST-001', 0),
+  (2, 'TEST-002', 'Sample title two',   '2024-02-14', '', 'https://placehold.co/800x540?text=TEST-002', 0),
+  (3, 'TEST-003', 'Sample title three', '2024-03-20', '', 'https://placehold.co/800x540?text=TEST-003', 0),
+  (4, 'TEST-004', 'Sample title four',  '2024-04-05', '', 'https://placehold.co/800x540?text=TEST-004', 0),
+  (5, 'TEST-005', 'Sample title five',  '2024-05-18', '', 'https://placehold.co/800x540?text=TEST-005', 0),
+  (6, 'TEST-006', 'Hidden sample',      '2024-06-01', '', 'https://placehold.co/800x540?text=TEST-006', 1);
 
 INSERT IGNORE INTO jav_category (jav_id, category_id) VALUES
   (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 1), (4, 6), (4, 2), (5, 1), (5, 4), (6, 3);
