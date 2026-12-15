@@ -24,20 +24,6 @@ async function getCategories() {
     }
 }
 
-async function getCategory(id = 0) {
-    const rows = await db.query(
-        `SELECT * FROM category WHERE id = ?`,
-        [id]
-    );
-
-    const category = helper.emptyOrRows(rows[0]);
-    return {
-        Response: category,
-        // The dashboard edit page reads `Category`.
-        Category: category
-    }
-}
-
 async function getJavsByCategories(page = 1, name = '') {
     const offset = helper.getOffset(page, config.listPerPageScenes);
 
@@ -66,5 +52,4 @@ module.exports = {
     getHotCategories,
     getCategories,
     getJavsByCategories,
-    getCategory,
 }

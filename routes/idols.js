@@ -39,16 +39,4 @@ router.get('/getIdols', async function(req, res, next) {
   }
 });
 
-
-/* New petitions V2 APP NUXT3 ---------------------------------------------------------------------------------------------------- */
-
-router.get('/getIdolv2', async function(req, res, next) {
-  try {
-    res.json(await idols.getIdolV2(req.query.id));
-  } catch (err) {
-    console.error(`Error while getting Idol `, err.message);
-    next(err);
-  }
-});
-
 module.exports = router;

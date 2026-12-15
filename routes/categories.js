@@ -22,16 +22,6 @@ router.get('/getCategories', async function(req, res, next) {
   }
 });
 
-/* GET one Category by id (dashboard edit page) */
-router.get('/getCategory', async function(req, res, next) {
-  try {
-    res.json(await categories.getCategory(req.query.id));
-  } catch (err) {
-    console.error(`Error while getting Category `, err.message);
-    next(err);
-  }
-});
-
 /* GET javs by Category */
 router.get('/getJavsByCategories', async function(req, res, next) {
   try {

@@ -1,7 +1,7 @@
 -- Jav4Free database schema (MySQL 8).
 -- The API queries tables as `jav.<table>`, so the schema must be named `jav`.
 --
--- Join tables (jav_category, jav_idol, user_*_favorite) intentionally have no `id`
+-- Join tables (jav_category, jav_idol) intentionally have no `id`
 -- column: the API runs `SELECT *` over joins with them, and an extra `id` would
 -- overwrite the jav / category / idol id in the response.
 
@@ -73,34 +73,4 @@ CREATE TABLE IF NOT EXISTS jav_view (
   PRIMARY KEY (id),
   KEY ix_jav_view_creation (creation, jav_id),
   CONSTRAINT fk_jav_view_jav FOREIGN KEY (jav_id) REFERENCES jav (id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- user and user_*_favorite are kept, but the API no longer uses them.
-CREATE TABLE IF NOT EXISTS user (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  email      VARCHAR(255) NOT NULL,
-  pswd       VARBINARY(255) NOT NULL,
-  admin      TINYINT(1) NOT NULL DEFAULT 0,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_user_email (email)
-) ENGINE=InnoDB;
-
--- The composite primary key makes a duplicate favorite fail ("Already added").
-CREATE TABLE IF NOT EXISTS user_jav_favorite (
-  user_id INT UNSIGNED NOT NULL,
-  jav_id  INT UNSIGNED NOT NULL,
-  PRIMARY KEY (user_id, jav_id),
-  KEY ix_user_jav_favorite_jav (jav_id),
-  CONSTRAINT fk_ujf_user FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE,
-  CONSTRAINT fk_ujf_jav  FOREIGN KEY (jav_id)  REFERENCES jav (id)  ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS user_idol_favorite (
-  user_id INT UNSIGNED NOT NULL,
-  idol_id INT UNSIGNED NOT NULL,
-  PRIMARY KEY (user_id, idol_id),
-  KEY ix_user_idol_favorite_idol (idol_id),
-  CONSTRAINT fk_uif_user FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE,
-  CONSTRAINT fk_uif_idol FOREIGN KEY (idol_id) REFERENCES idol (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

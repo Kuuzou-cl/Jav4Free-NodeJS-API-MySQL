@@ -15,9 +15,8 @@ cp .env.example .env   # then fill in the values
 npm start              # or: npm run dev (restarts on file changes)
 ```
 
-The server listens on `PORT` (default `8080`). All configuration (database,
-Bunny CDN base URL) is read from environment variables; see
-`.env.example`. `.env` is git-ignored and must never be committed.
+The server listens on `PORT` (default `8080`). All configuration
+(database, Bunny CDN base URL) is read from environment variables; see `.env.example`. `.env` is git-ignored and must never be committed.
 
 ## Database
 
@@ -45,8 +44,10 @@ MySQL connections, so keep `CPUs × DB_POOL_SIZE` under the database's connectio
 
 ## Deployment (VPS)
 
-The API runs on an Ubuntu VPS in `/opt/jav4free` (pm2 behind nginx on port 80, MySQL on
-the same server). First-time setup, as root on the server:
+The API runs on an Ubuntu VPS in `/opt/jav4free` (pm2 behind nginx, MySQL on the same
+server). Once the website is installed too, nginx serves it on `/` and this API on `/api/`.
+
+First-time setup, as root on the server:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kuuzou-cl/Jav4Free-NodeJS-API-MySQL/main/scripts/server-setup.sh -o server-setup.sh
