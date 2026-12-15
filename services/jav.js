@@ -223,7 +223,13 @@ async function getJavById(id = 0) {
     }
 }
 
+// Same rule as the jav table triggers: codes never contain whitespace.
+function cleanCode(code) {
+    return String(code).replace(/\s+/g, '');
+}
+
 async function updateJav(id = 0, title = 'error', code = 'error', release_date = 'error', video = '', poster = '', hide = 1, categories = [], idols = []) {
+    code = cleanCode(code);
 
     const rows = await db.query(
         `SELECT * FROM jav.jav where id = ?`,
@@ -264,6 +270,7 @@ async function updateJav(id = 0, title = 'error', code = 'error', release_date =
 }
 
 async function newJav(title = 'error', code = 'error', release_date = 'error', poster = '', hide = 1, categories = [], idols = []) {
+    code = cleanCode(code);
     const rows = await db.query(
         `SELECT * FROM jav.jav where code = ?`,
         [code]

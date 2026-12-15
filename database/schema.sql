@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS jav (
   KEY ix_jav_hide_release (hide, release_date)
 ) ENGINE=InnoDB;
 
+-- Codes never contain whitespace ("DVAJ-765 " -> "DVAJ-765"), whoever writes the row.
+CREATE TRIGGER IF NOT EXISTS trg_jav_code_before_insert BEFORE INSERT ON jav
+  FOR EACH ROW SET NEW.code = REGEXP_REPLACE(NEW.code, '[[:space:]]+', '');
+
+CREATE TRIGGER IF NOT EXISTS trg_jav_code_before_update BEFORE UPDATE ON jav
+  FOR EACH ROW SET NEW.code = REGEXP_REPLACE(NEW.code, '[[:space:]]+', '');
+
 CREATE TABLE IF NOT EXISTS jav_category (
   jav_id      INT UNSIGNED NOT NULL,
   category_id INT UNSIGNED NOT NULL,
