@@ -1,5 +1,5 @@
+const http = require('http');
 const express = require("express");
-const cors = require('cors');
 
 const config = require('./config');
 const db = require('./services/db');
@@ -28,8 +28,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(cors(config.cors));
-
 app.get("/", (req, res) => {
   res.json({ message: "ok" });
 });
@@ -49,9 +47,24 @@ app.use((err, req, res, next) => {
   res.status(statusCode).json({ message: err.message });
 });
 
-const server = app.listen(config.port, () => {
-  console.log(`app listening at http://localhost:${config.port}`);
+// Loopback only: the API is internal, reached by the website's server on this machine.
+const HOST = '127.0.0.1';
+const server = http.createServer(app);
+
+// During a pm2 reload the previous processes may still hold the port on another address
+// (older versions listened on all of them): wait for them to exit instead of crashing.
+let retriesLeft = 60;
+server.on('error', (err) => {
+  if (err.code !== 'EADDRINUSE' || retriesLeft-- === 0) {
+    throw err;
+  }
+  console.error(`port ${config.port} is in use, retrying`);
+  setTimeout(() => server.listen(config.port, HOST), 500);
 });
+server.on('listening', () => {
+  console.log(`app listening at http://${HOST}:${config.port}`);
+});
+server.listen(config.port, HOST);
 
 function shutdown(signal) {
   console.log(`${signal} received, closing server`);

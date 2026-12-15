@@ -3,7 +3,8 @@
 #   bash server-setup.sh [data.sql]
 # Installs MySQL, Node 22, pm2 and nginx, clones the repo into /opt/jav4free, creates
 # .env with fresh secrets, creates the schema, imports data.sql if the DB is empty,
-# starts the API behind nginx on port 80 and enables the firewall. Safe to re-run.
+# starts the API (internal, on 127.0.0.1:8080) and enables the firewall. nginx is only
+# installed here: the website's own server-setup.sh configures it. Safe to re-run.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -45,7 +46,6 @@ DB_PASSWORD=$(openssl rand -hex 24)
 DB_NAME=jav
 DB_SSL=false
 DB_POOL_SIZE=5
-CORS_ORIGIN=*
 ENV
   chmod 600 .env
 fi
@@ -67,26 +67,7 @@ fi
 mysql -N -e "SELECT 'categories', COUNT(*) FROM jav.category UNION ALL SELECT 'idols', COUNT(*) FROM jav.idol"
 
 echo "== nginx"
-# The website's setup replaces this file with its own (site on /, API on /api/): keep it.
-if [ ! -f /etc/nginx/sites-available/jav4free ]; then
-cat > /etc/nginx/sites-available/jav4free <<'NGINX'
-server {
-    listen 80 default_server;
-    listen [::]:80 default_server;
-    server_name _;
-    client_max_body_size 20m;
-    location / {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-NGINX
-fi
-ln -sf /etc/nginx/sites-available/jav4free /etc/nginx/sites-enabled/jav4free
+# The API is internal, so it gets no nginx site: the website's server-setup.sh adds its own.
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx
 
@@ -99,4 +80,4 @@ echo "== start"
 bash scripts/deploy.sh
 pm2 startup systemd -u root --hp /root >/dev/null
 pm2 save --force >/dev/null
-curl -s -o /dev/null -w "via nginx: HTTP %{http_code}\n" http://127.0.0.1/
+curl -s -o /dev/null -w "API on 127.0.0.1:8080: HTTP %{http_code}\n" http://127.0.0.1:8080/

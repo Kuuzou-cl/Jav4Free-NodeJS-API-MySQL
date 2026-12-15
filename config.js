@@ -46,10 +46,6 @@ const config = {
     connectionLimit: toInt(env.DB_POOL_SIZE, 5),
     enableKeepAlive: true
   },
-  cors: {
-    origin: env.CORS_ORIGIN || '*',
-    credentials: false
-  },
   // Public CDN (Bunny) where idol images live as <base><file name>, e.g. idols/kaede-karen.jpg
   idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/idols/'),
   listPerPageJavs: 20,
