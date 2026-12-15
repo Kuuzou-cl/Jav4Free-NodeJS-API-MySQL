@@ -77,37 +77,9 @@ async function getAll() {
     }
 }
 
-async function addFavorite(id = 1, token) {
-    try {
-        const decoded = helper.verifyToken(token);
-        await db.query(
-            `INSERT INTO jav.user_idol_favorite (user_id,idol_id) VALUES (?, ?)`,
-            [decoded.userId, id]
-        );
-        return { Response: "Added to favorites Idols" };
-    } catch (error) {
-        return { alive: false, Response: "Already added or Session Expired!" };
-    }
-}
-
-async function deleteFavorite(id = 1, token) {
-    try {
-        const decoded = helper.verifyToken(token);
-        await db.query(
-            `DELETE FROM jav.user_idol_favorite WHERE user_id = ? and idol_id = ?`,
-            [decoded.userId, id]
-        );
-        return { Response: "Delete from favorites Idols" };
-    } catch (error) {
-        return { alive: false, Response: "Already deleted or Session Expired!" };
-    }
-}
-
 module.exports = {
     getRandomByLimit,
     getbypage,
     getJavByIdol,
     getAll,
-    addFavorite,
-    deleteFavorite,
 }

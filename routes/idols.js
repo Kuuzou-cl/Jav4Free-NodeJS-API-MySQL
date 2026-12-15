@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const idols = require('../services/idol');
-const helper = require('../helper');
 
 /* GET random Idols by limit */
 router.get('/getrandombylimit', async function(req, res, next) {
@@ -37,24 +36,6 @@ router.get('/getIdols', async function(req, res, next) {
   } catch (err) {
     console.error(`Error while getting Idols `, err.message);
     next(err);
-  }
-});
-
-/* New Favorite Javs*/
-router.post('/addFavorite', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await idols.addFavorite(req.body.id,req.headers.authorization));  
-  } catch (error) {
-    next(error)
-  }
-});
-
-/* Delete Favorite Javs*/
-router.post('/deleteFavorite', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await idols.deleteFavorite(req.body.id,req.headers.authorization));  
-  } catch (error) {
-    next(error)
   }
 });
 

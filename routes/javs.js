@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const javs = require('../services/jav');
-const helper = require('../helper');
 
 /* GET Javs Latest jav Homepage*/
 router.get('/getlatest', async function(req, res, next) {
@@ -79,43 +78,6 @@ router.post('/historyJav', async function (req, res, next) {
     res.json(await javs.getHistoryJav(req.body.history, req.body.page));  
   } catch (error) {
     next(error)
-  }
-});
-
-/* New Favorite Javs*/
-router.post('/addFavorite', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await javs.addFavorite(req.body.id,req.headers.authorization));  
-  } catch (error) {
-    next(error)
-  }
-});
-
-/* Delete Favorite Javs*/
-router.post('/deleteFavorite', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await javs.deleteFavorite(req.body.id,req.headers.authorization));  
-  } catch (error) {
-    next(error)
-  }
-});
-
-/* GET Javs by code*/
-router.post('/checkFavorite', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await javs.checkFavorite(req.body.id,req.headers.authorization));  
-  } catch (error) {
-    next(error)
-  }
-});
-
-/* GET all favorite Javs by page*/
-router.post('/getfavoritebypage', helper.isLoggedIn, async function(req, res, next) {
-  try {
-    res.json(await javs.getFavoriteJavByPage(req.body.param,req.body.order,req.body.page,req.headers.authorization));
-  } catch (err) {
-    console.error(`Error while getting newest Javs `, err.message);
-    next(err);
   }
 });
 

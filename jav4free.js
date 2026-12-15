@@ -6,7 +6,6 @@ const db = require('./services/db');
 const javsRouter = require("./routes/javs");
 const categoriesRouter = require("./routes/categories");
 const idolsRouter = require("./routes/idols");
-const usersRouter = require("./routes/users");
 const searchesRouter = require("./routes/searches");
 
 const app = express();
@@ -40,8 +39,6 @@ app.use("/javs", javsRouter);
 app.use("/categories", categoriesRouter);
 
 app.use("/idols", idolsRouter);
-
-app.use("/users", usersRouter);
 
 app.use("/search", searchesRouter);
 

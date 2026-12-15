@@ -208,78 +208,6 @@ async function getJavById(id = 0) {
     }
 }
 
-async function addFavorite(id = 1, token) {
-    try {
-        const decoded = helper.verifyToken(token);
-        await db.query(
-            `INSERT INTO jav.user_jav_favorite (user_id,jav_id) VALUES (?, ?)`,
-            [decoded.userId, id]
-        );
-        return { Response: "Added to favorites JAVs" };
-    } catch (error) {
-        return { alive: false, Response: "Already added or Session Expired!" };
-    }
-}
-
-async function deleteFavorite(id = 1, token) {
-    try {
-        const decoded = helper.verifyToken(token);
-        await db.query(
-            `DELETE FROM jav.user_jav_favorite WHERE user_id = ? and jav_id = ?`,
-            [decoded.userId, id]
-        );
-        return { Response: "Delete from favorites JAVs" };
-    } catch (error) {
-        return { alive: false, Response: "Already deleted or Session Expired!" };
-    }
-}
-
-async function checkFavorite(id = 1, token) {
-    try {
-        const decoded = helper.verifyToken(token);
-        const rows = await db.query(
-            `SELECT * FROM jav.user_jav_favorite WHERE user_id = ? and jav_id = ?`,
-            [decoded.userId, id]
-        );
-        if (helper.emptyOrRows(rows).length == 0) {
-            return { Response: false }
-        } else {
-            return { Response: true }
-        }
-    } catch (error) {
-        return { alive: false, Response: "Session Expired!" };
-    }
-}
-
-async function getFavoriteJavByPage(param = "release_date", order = "desc", page = 1, token) {
-    const offset = helper.getOffset(page, config.listPerPageJavs);
-    try {
-        const decoded = helper.verifyToken(token);
-        const rows = await db.query(
-            `SELECT * FROM jav.jav jv join jav.user_jav_favorite jf on jv.id=jf.jav_id WHERE jf.user_id = ? order by jv.${helper.orderColumn(param, 'release_date')} ${helper.orderDirection(order)} LIMIT ?,?`,
-            [decoded.userId, offset, config.listPerPageJavs]
-        );
-        const [{ total }] = await db.query(
-            `SELECT COUNT(*) AS total FROM jav.jav jv join jav.user_jav_favorite jf on jv.id=jf.jav_id WHERE jf.user_id = ?`,
-            [decoded.userId]
-        );
-
-        const pagesData = helper.getCountPages(page, config.listPerPageJavs, total);
-
-        return {
-            Response: {
-                Javs: helper.emptyOrRows(rows),
-                page: page,
-                nextPage: pagesData.nextPage,
-                lastPage: pagesData.lastPage
-            }
-        }
-
-    } catch (error) {
-        return { alive: false, Response: "Session Expired!" };
-    }
-}
-
 
 module.exports = {
     getJavByLatest,
@@ -290,8 +218,4 @@ module.exports = {
     getAllJavByPage,
     getJavById,
     getHistoryJav,
-    addFavorite,
-    deleteFavorite,
-    checkFavorite,
-    getFavoriteJavByPage
 }

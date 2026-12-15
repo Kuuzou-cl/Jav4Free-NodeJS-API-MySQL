@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS jav_view (
   CONSTRAINT fk_jav_view_jav FOREIGN KEY (jav_id) REFERENCES jav (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- pswd holds AES_ENCRYPT(password, PASSWORD_AES_KEY).
+-- user and user_*_favorite are kept, but the API no longer uses them.
 CREATE TABLE IF NOT EXISTS user (
   id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
   email      VARCHAR(255) NOT NULL,

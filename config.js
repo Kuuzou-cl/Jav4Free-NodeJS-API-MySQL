@@ -46,10 +46,6 @@ const config = {
     connectionLimit: toInt(env.DB_POOL_SIZE, 5),
     enableKeepAlive: true
   },
-  // Used to sign/verify the JWT session tokens. Changing it logs every user out.
-  jwtSecret: required('JWT_SECRET'),
-  // Key used with MySQL AES_ENCRYPT for user passwords. Changing it breaks every existing login.
-  passwordAesKey: required('PASSWORD_AES_KEY'),
   cors: {
     origin: env.CORS_ORIGIN || '*',
     credentials: false

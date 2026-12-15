@@ -45,8 +45,6 @@ DB_PASSWORD=$(openssl rand -hex 24)
 DB_NAME=jav
 DB_SSL=false
 DB_POOL_SIZE=5
-JWT_SECRET=$(openssl rand -hex 48)
-PASSWORD_AES_KEY=$(openssl rand -hex 32)
 CORS_ORIGIN=*
 ENV
   chmod 600 .env

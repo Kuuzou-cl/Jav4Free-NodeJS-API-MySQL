@@ -15,12 +15,9 @@ cp .env.example .env   # then fill in the values
 npm start              # or: npm run dev (restarts on file changes)
 ```
 
-The server listens on `PORT` (default `8080`). All configuration (database, JWT secret,
-password AES key, Bunny CDN base URL) is read from environment variables; see
+The server listens on `PORT` (default `8080`). All configuration (database,
+Bunny CDN base URL) is read from environment variables; see
 `.env.example`. `.env` is git-ignored and must never be committed.
-
-`PASSWORD_AES_KEY` must stay the same key that existing users registered with, otherwise
-nobody can log in. Changing `JWT_SECRET` logs every user out.
 
 ## Database
 
@@ -31,11 +28,10 @@ npm run db:init    # create the schema on the server configured in .env
 npm run db:seed    # schema + placeholder data for local development
 ```
 
-Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before running either command to create an admin
-user. For a local server without TLS use `DB_SSL=false`.
+For a local server without TLS use `DB_SSL=false`.
 
-The API has no endpoints to create or edit videos, idols or categories: the catalogue is
-changed directly in the database.
+The API is read-only and has no user accounts: the catalogue is changed directly in the
+database.
 
 ## Production (pm2)
 

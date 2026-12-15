@@ -1,6 +1,3 @@
-const jwt = require('jsonwebtoken');
-const config = require('./config');
-
 /** Parses an integer, falling back to `fallback` and clamping to [min, max]. */
 function toInt(value, fallback, min = -Infinity, max = Infinity) {
   let n = parseInt(value, 10);
@@ -52,41 +49,6 @@ function orderDirection(direction, fallback = 'DESC') {
   return value === 'ASC' || value === 'DESC' ? value : fallback;
 }
 
-/** Accepts either "Bearer <token>" or a bare token. */
-function extractToken(authorization) {
-  if (typeof authorization !== 'string') {
-    return undefined;
-  }
-  const parts = authorization.trim().split(' ');
-  return parts.length > 1 ? parts[1] : parts[0];
-}
-
-/** Verifies the JWT in an Authorization header value. Throws if invalid. */
-function verifyToken(authorization) {
-  return jwt.verify(extractToken(authorization), config.jwtSecret);
-}
-
-function signToken(user) {
-  return jwt.sign({
-    username: user.email,
-    userId: user.id,
-    userAdmin: user.admin
-  }, config.jwtSecret, {
-    expiresIn: '7d'
-  });
-}
-
-function isLoggedIn(req, res, next) {
-  try {
-    req.userData = jwt.verify(req.headers.authorization.split(' ')[1], config.jwtSecret);
-    next();
-  } catch (err) {
-    return res.status(401).send({
-      msg: 'Your session is not valid!'
-    });
-  }
-}
-
 module.exports = {
   toInt,
   getOffset,
@@ -94,8 +56,4 @@ module.exports = {
   getCountPages,
   orderColumn,
   orderDirection,
-  extractToken,
-  verifyToken,
-  signToken,
-  isLoggedIn
 }
