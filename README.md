@@ -32,8 +32,10 @@ npm run db:seed    # schema + placeholder data for local development
 ```
 
 Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before running either command to create an admin
-user (needed for the `/dashboard` pages of the frontend). For a local server without TLS
-use `DB_SSL=false`.
+user. For a local server without TLS use `DB_SSL=false`.
+
+The API has no endpoints to create or edit videos, idols or categories: the catalogue is
+changed directly in the database.
 
 ## Production (pm2)
 

@@ -62,75 +62,9 @@ async function getJavsByCategories(page = 1, name = '') {
     }
 }
 
-async function newCategory(name = '') {
-    if (typeof name === "string" && name.length === 0) {
-        return {
-            error: 'Name can\'t by empty.'
-        }
-    } else if (name === null) {
-        return {
-            error: 'Name can\'t by empty.'
-        }
-    } else {
-        const rows = await db.query(
-            `SELECT * FROM category where name = ?`,
-            [name]
-        );
-        const data = { Categories: helper.emptyOrRows(rows) };
-
-        if (data.Categories.length == 0) {
-            await db.query(
-                `INSERT INTO category (name) VALUES (?)`,
-                [name]
-            );
-            return {
-                msg: 'Category added.'
-            }
-        } else {
-            return {
-                error: 'Category already exist.'
-            }
-        }
-    }
-}
-
-async function updateCategory(id = 0, name = '') {
-    const rows = await db.query(
-        `SELECT * FROM category where id = ?`,
-        [id]
-    );
-    const data = { Categories: helper.emptyOrRows(rows) };
-
-    const rows2 = await db.query(
-        `SELECT * FROM category where name = ?`,
-        [name]
-    );
-    const data2 = { Categories: helper.emptyOrRows(rows2) };
-
-    if (data.Categories.length > 0 && data2.Categories.length == 0) {
-        const result = await db.query(
-            `UPDATE category set name = ? WHERE id = ?`,
-            [name, id]
-        );
-        const newRows = await db.query(
-            `SELECT * FROM category where id = ?`,
-            [id]
-        );
-        return {
-            Response: helper.emptyOrRows(newRows), meta: result
-        }
-    } else {
-        return {
-            error: 'Duplicated category name or Id does not exist!'
-        }
-    }
-}
-
 module.exports = {
     getHotCategories,
     getCategories,
     getJavsByCategories,
-    newCategory,
     getCategory,
-    updateCategory
 }

@@ -77,32 +77,6 @@ async function getAll() {
     }
 }
 
-async function newIdol(name = 'error', poster = 'error') {
-    const rows = await db.query(
-        `SELECT * FROM idol where name = ?`,
-        [name]
-    );
-    const data = { Idols : helper.emptyOrRows(rows) };
-
-    if (data.Idols.length == 0) {
-        const result = await db.query(
-            `INSERT INTO idol (name, poster) VALUES (?, ?)`,
-            [name, poster]
-        );
-        const newRows = await db.query(
-            `SELECT * FROM idol where id = ?`,
-            [result.insertId]
-        );
-        return {
-            Idol : helper.emptyOrRows(newRows), meta: result
-        }
-    }else{
-        return {
-            error: 'Duplicated idol name!'
-        }
-    }
-}
-
 async function addFavorite(id = 1, token) {
     try {
         const decoded = helper.verifyToken(token);
@@ -129,48 +103,11 @@ async function deleteFavorite(id = 1, token) {
     }
 }
 
-//--------------------------------------------------------------------
-
-async function updateIdolV2(id = 0, name = 'error', image = 'error') {
-    const rows = await db.query(
-        `SELECT * FROM Idol where id = ?`,
-        [id]
-    );
-    const data = { Idols : helper.emptyOrRows(rows) };
-
-    const rows2 = await db.query(
-        `SELECT * FROM Idol where name = ?`,
-        [name]
-    );
-    const data2 = { Idols : helper.emptyOrRows(rows2) };
-
-    if (data.Idols.length > 0 && data2.Idols.length == 0) {
-        const result = await db.query(
-            `UPDATE Idol set name = ?, image = ? WHERE id = ?`,
-            [name, image, id]
-        );
-        const newRows = await db.query(
-            `SELECT * FROM Idol where id = ?`,
-            [id]
-        );
-        return {
-            Idol : helper.emptyOrRows(newRows), meta: result
-        }
-    }else{
-        return {
-            error: 'Duplicated idol name or Id does not exist!'
-        }
-    }
-}
-
 module.exports = {
     getRandomByLimit,
     getbypage,
     getJavByIdol,
     getAll,
-    newIdol,
     addFavorite,
     deleteFavorite,
-    //
-    updateIdolV2
 }

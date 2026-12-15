@@ -18,21 +18,6 @@ async function attachCardRelations(rows) {
     return rows;
 }
 
-async function setJavRelations(tx, javId, categories = [], idols = []) {
-    for (const category of categories || []) {
-        await tx.query(
-            `INSERT INTO jav_category (jav_id,category_id) VALUES (?, ?)`,
-            [javId, category.id]
-        );
-    }
-    for (const idol of idols || []) {
-        await tx.query(
-            `INSERT INTO jav_idol (jav_id,idol_id) VALUES (?, ?)`,
-            [javId, idol.id]
-        );
-    }
-}
-
 //v3
 async function getJavByLatest(limit = 2, order = 'release_date') {
     let rows = await db.query(
@@ -223,84 +208,6 @@ async function getJavById(id = 0) {
     }
 }
 
-// Same rule as the jav table triggers: codes never contain whitespace.
-function cleanCode(code) {
-    return String(code).replace(/\s+/g, '');
-}
-
-async function updateJav(id = 0, title = 'error', code = 'error', release_date = 'error', video = '', poster = '', hide = 1, categories = [], idols = []) {
-    code = cleanCode(code);
-
-    const rows = await db.query(
-        `SELECT * FROM jav.jav where id = ?`,
-        [id]
-    );
-    const data = { Javs: helper.emptyOrRows(rows) };
-
-    const rows2 = await db.query(
-        `SELECT * FROM jav.jav where code = ?`,
-        [code]
-    );
-    const data2 = { Javs: helper.emptyOrRows(rows2) };
-
-    if (data.Javs.length > 0 && (data2.Javs.length == 0 || data.Javs[0].id == data2.Javs[0].id)) {
-        return db.transaction(async tx => {
-            const result = await tx.query(
-                `UPDATE jav.jav set code = ?, title = ?, release_date = ?, video = ?, poster = ?, hide = ? WHERE id = ?`,
-                [code, title, release_date, video, poster, hide, id]
-            );
-            const newRows = await tx.query(
-                `SELECT * FROM jav.jav where id = ?`,
-                [id]
-            );
-
-            await tx.query(`DELETE FROM jav_category WHERE jav_id = ?`, [id]);
-            await tx.query(`DELETE FROM jav_idol WHERE jav_id = ?`, [id]);
-            await setJavRelations(tx, id, categories, idols);
-
-            return {
-                Jav: helper.emptyOrRows(newRows), meta: result
-            }
-        });
-    } else {
-        return {
-            error: 'Duplicated Jav code!'
-        }
-    }
-}
-
-async function newJav(title = 'error', code = 'error', release_date = 'error', poster = '', hide = 1, categories = [], idols = []) {
-    code = cleanCode(code);
-    const rows = await db.query(
-        `SELECT * FROM jav.jav where code = ?`,
-        [code]
-    );
-    const data = { Javs: helper.emptyOrRows(rows) };
-
-    if (data.Javs.length == 0) {
-        return db.transaction(async tx => {
-            const result = await tx.query(
-                `INSERT INTO jav.jav (title,code,release_date,poster,hide) VALUES (?, ?, ?, ?, ?)`,
-                [title, code, release_date, poster, hide]
-            );
-            const newRows = await tx.query(
-                `SELECT * FROM jav.jav where id = ?`,
-                [result.insertId]
-            );
-
-            await setJavRelations(tx, result.insertId, categories, idols);
-
-            return {
-                Jav: helper.emptyOrRows(newRows), meta: result
-            }
-        });
-    } else {
-        return {
-            error: 'Duplicated Jav code!'
-        }
-    }
-}
-
 async function addFavorite(id = 1, token) {
     try {
         const decoded = helper.verifyToken(token);
@@ -383,8 +290,6 @@ module.exports = {
     getAllJavByPage,
     getJavById,
     getHistoryJav,
-    updateJav,
-    newJav,
     addFavorite,
     deleteFavorite,
     checkFavorite,

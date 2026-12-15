@@ -40,14 +40,6 @@ router.get('/getIdols', async function(req, res, next) {
   }
 });
 
-router.post('/newIdol', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await idols.newIdol(req.body.name,req.body.poster));  
-  } catch (error) {
-    next(error)
-  }
-});
-
 /* New Favorite Javs*/
 router.post('/addFavorite', helper.isLoggedIn, async function (req, res, next) {
   try {
@@ -75,14 +67,6 @@ router.get('/getIdolv2', async function(req, res, next) {
   } catch (err) {
     console.error(`Error while getting Idol `, err.message);
     next(err);
-  }
-});
-
-router.patch('/updateIdolv2', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await idols.updateIdolV2(req.body.id,req.body.name,req.body.image));  
-  } catch (error) {
-    next(error)
   }
 });
 

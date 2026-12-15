@@ -82,24 +82,6 @@ router.post('/historyJav', async function (req, res, next) {
   }
 });
 
-/* Patch Javs by id*/
-router.patch('/updateJav', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await javs.updateJav(req.body.id,req.body.title,req.body.code,req.body.release_date,req.body.video,req.body.poster,req.body.hide,req.body.categories,req.body.idols));  
-  } catch (error) {
-    next(error)
-  }
-});
-
-/* Create Javs*/
-router.post('/newJav', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await javs.newJav(req.body.title,req.body.code,req.body.release_date,req.body.poster,req.body.hide,req.body.categories,req.body.idols));  
-  } catch (error) {
-    next(error)
-  }
-});
-
 /* New Favorite Javs*/
 router.post('/addFavorite', helper.isLoggedIn, async function (req, res, next) {
   try {

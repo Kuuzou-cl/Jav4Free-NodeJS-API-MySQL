@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const categories = require('../services/category');
-const helper = require('../helper');
 
 /* Get Hot Categories HomePage*/
 router.get('/getHotCategories', async function(req, res, next) {
@@ -40,24 +39,6 @@ router.get('/getJavsByCategories', async function(req, res, next) {
   } catch (err) {
     console.error(`Error while getting Javs `, err.message);
     next(err);
-  }
-});
-
-/* new category */
-router.post('/newCategory', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await categories.newCategory(req.body.name));  
-  } catch (error) {
-    next(error)
-  }
-});
-
-/* update category */
-router.patch('/updateCategory', helper.isLoggedIn, async function (req, res, next) {
-  try {
-    res.json(await categories.updateCategory(req.body.id,req.body.name));  
-  } catch (error) {
-    next(error)
   }
 });
 

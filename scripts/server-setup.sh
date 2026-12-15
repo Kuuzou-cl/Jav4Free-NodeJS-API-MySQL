@@ -69,6 +69,8 @@ fi
 mysql -N -e "SELECT 'categories', COUNT(*) FROM jav.category UNION ALL SELECT 'idols', COUNT(*) FROM jav.idol"
 
 echo "== nginx"
+# The website's setup replaces this file with its own (site on /, API on /api/): keep it.
+if [ ! -f /etc/nginx/sites-available/jav4free ]; then
 cat > /etc/nginx/sites-available/jav4free <<'NGINX'
 server {
     listen 80 default_server;
@@ -85,6 +87,7 @@ server {
     }
 }
 NGINX
+fi
 ln -sf /etc/nginx/sites-available/jav4free /etc/nginx/sites-enabled/jav4free
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx
