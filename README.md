@@ -29,6 +29,11 @@ npm run db:seed    # schema + placeholder data for local development
 
 For a local server without TLS use `DB_SSL=false`.
 
+The VPS database only accepts connections from the VPS itself: reach it through an SSH
+tunnel. In DBeaver, enable the connection's SSH tab (root, key file) with host `127.0.0.1`,
+and set the driver property `allowPublicKeyRetrieval` to `true`; without it the login fails
+with "Public Key Retrieval is not allowed" whenever MySQL has restarted.
+
 The API is read-only and has no user accounts: the catalogue is changed directly in the
 database.
 
@@ -46,7 +51,7 @@ UPDATE jav.jav SET title = '...', release_date = '2026-12-15', poster = 'https:/
 WHERE code = 'DVAJ-765';
 ```
 
-Existing rows are never changed. A deleted row comes back while its video is still in
+In existing rows only an empty `video` is filled in. A deleted row comes back while its video is still in
 Bunny: to take a video down, set `hide = 1`. Add `-- --dry-run` to only list what it would create.
 
 ## Production (pm2)

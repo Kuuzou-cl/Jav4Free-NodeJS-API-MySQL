@@ -4,6 +4,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 
 const env = process.env;
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
 
 function required(name) {
   const value = env[name];
@@ -42,6 +43,9 @@ const config = {
     password: required('DB_PASSWORD'),
     database: env.DB_NAME || 'jav',
     ssl: buildSsl(),
+    // MySQL 8 logins without TLS need the server's public key, and mysql2 refuses to ask for
+    // it by default. Asking is safe on this machine (or through an SSH tunnel), not over a network.
+    allowPublicKeyRetrieval: LOOPBACK.has(env.DB_HOST),
     waitForConnections: true,
     connectionLimit: toInt(env.DB_POOL_SIZE, 5),
     enableKeepAlive: true

@@ -1,5 +1,6 @@
-// Creates the missing `jav` rows for the videos in the Bunny Stream library.
-//   npm run bunny:sync                -> insert the missing rows
+// Creates the missing `jav` rows for the videos in the Bunny Stream library, and fills in
+// `video` in the rows that have none.
+//   npm run bunny:sync                -> insert and fill in rows
 //   npm run bunny:sync -- --dry-run   -> only list them
 //
 // On the VPS pm2 runs it every 10 minutes ("Jav4Free Bunny sync" in ecosystem.config.js).
@@ -7,7 +8,8 @@
 // key is enough.
 //
 // The code is the video title. New rows are hidden (hide = 1) and only have `code` and
-// `video`: fill in the rest and set hide = 0 to publish. Existing rows are never changed.
+// `video`: fill in the rest and set hide = 0 to publish. In existing rows only an
+// empty `video` is changed.
 const db = require('../services/db');
 const { STREAM_API, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
 
@@ -35,8 +37,8 @@ async function run() {
   const creds = await resolveCredentials();
   const videos = await listVideos(creds);
 
-  const rows = await db.query('SELECT code FROM jav.jav');
-  const known = new Set(rows.map(row => row.code.toUpperCase()));
+  const rows = await db.query('SELECT code, video FROM jav.jav');
+  const known = new Map(rows.map(row => [row.code.toUpperCase(), row.video]));
 
   // Oldest first, so ids follow the upload order ("Latest J4F Added" sorts by id).
   const finished = videos
@@ -44,22 +46,29 @@ async function run() {
     .sort((a, b) => a.dateUploaded.localeCompare(b.dateUploaded));
 
   let created = 0;
+  let filled = 0;
   for (const video of finished) {
     const code = codeFromName(video.title);
     if (!CODE.test(code) || code.length > 50) {
       console.warn(`skipped, the title is not a code: "${video.title}" (${video.guid})`);
       continue;
     }
+    const url = `https://player.mediadelivery.net/play/${creds.libraryId}/${video.guid}`;
     if (known.has(code)) {
+      if (!known.get(code)) {
+        known.set(code, url);
+        if (!dryRun) {
+          await db.query("UPDATE jav.jav SET video = ? WHERE code = ? AND (video IS NULL OR video = '')", [url, code]);
+        }
+        filled++;
+        console.log(`${dryRun ? 'would fill in' : 'filled in'} the video of ${code}`);
+      }
       continue;
     }
-    known.add(code);
+    known.set(code, url);
     if (!dryRun) {
       try {
-        await db.query('INSERT INTO jav.jav (code, video, hide) VALUES (?, ?, 1)', [
-          code,
-          `https://player.mediadelivery.net/play/${creds.libraryId}/${video.guid}`
-        ]);
+        await db.query('INSERT INTO jav.jav (code, video, hide) VALUES (?, ?, 1)', [code, url]);
       } catch (err) {
         // Somebody else created it since the SELECT.
         if (err.code === 'ER_DUP_ENTRY') continue;
@@ -71,7 +80,7 @@ async function run() {
   }
   console.log(
     `${new Date().toISOString()} ${videos.length} videos, ${finished.length} ready, ` +
-    `${created} ${dryRun ? 'to create' : 'created'}`
+    `${created} ${dryRun ? 'to create' : 'created'}, ${filled} ${dryRun ? 'to fill in' : 'filled in'}`
   );
 }
 
