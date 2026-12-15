@@ -32,6 +32,23 @@ For a local server without TLS use `DB_SSL=false`.
 The API is read-only and has no user accounts: the catalogue is changed directly in the
 database.
 
+## New videos (Bunny Stream)
+
+`npm run bunny:sync` creates the missing `jav` rows for the videos Bunny has finished
+processing. The video title is the `code`. On the VPS pm2 runs it every 10 minutes
+(`pm2 logs "Jav4Free Bunny sync"`); it needs `BUNNY_STREAM_LIBRARY_ID` and
+`BUNNY_STREAM_API_KEY` (the read-only key is enough) in `/opt/jav4free/.env`.
+
+New rows are hidden and only have `code` and `video`. Fill in the rest, then publish:
+
+```sql
+UPDATE jav.jav SET title = '...', release_date = '2026-12-15', poster = 'https://...', hide = 0
+WHERE code = 'DVAJ-765';
+```
+
+Existing rows are never changed. A deleted row comes back while its video is still in
+Bunny: to take a video down, set `hide = 1`. Add `-- --dry-run` to only list what it would create.
+
 ## Production (pm2)
 
 ```bash

@@ -35,7 +35,7 @@ async function getJavByLatest(limit = 2, order = 'release_date') {
 async function getJavByCode(code = 0) {
 
     const rowsJav = await db.query(
-        `SELECT * FROM jav j where j.code = ?`,
+        `SELECT * FROM jav j where j.code = ? and j.hide = 0`,
         [code]
     );
 

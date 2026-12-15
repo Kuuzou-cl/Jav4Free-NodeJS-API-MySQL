@@ -28,12 +28,12 @@ async function getJavsByCategories(page = 1, name = '') {
     const offset = helper.getOffset(page, config.listPerPageScenes);
 
     const rows = await db.query(
-        `SELECT * from jav.jav j join jav_category jc on j.id = jc.jav_id where jc.category_id = (SELECT c.id from category c WHERE c.name = ?) order by j.release_date desc LIMIT ?,?`,
+        `SELECT * from jav.jav j join jav_category jc on j.id = jc.jav_id where j.hide = 0 and jc.category_id = (SELECT c.id from category c WHERE c.name = ?) order by j.release_date desc LIMIT ?,?`,
         [name, offset, config.listPerPageScenes]
     );
 
     const [{ total }] = await db.query(
-        `SELECT COUNT(*) AS total from jav.jav j join jav_category jc on j.id = jc.jav_id where jc.category_id = (SELECT c.id from category c WHERE c.name = ?)`,
+        `SELECT COUNT(*) AS total from jav.jav j join jav_category jc on j.id = jc.jav_id where j.hide = 0 and jc.category_id = (SELECT c.id from category c WHERE c.name = ?)`,
         [name]
     );
     const pagesData = helper.getCountPages(page, config.listPerPageJavs, total);

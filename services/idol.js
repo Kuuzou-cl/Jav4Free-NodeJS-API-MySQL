@@ -39,7 +39,7 @@ async function getJavByIdol(page = 1, name = '') {
     const offset = helper.getOffset(page, config.listPerPageScenes);
 
     const rows = await db.query(
-        `SELECT * FROM jav.jav j join jav.jav_idol ji on j.id = ji.jav_id where ji.idol_id = (SELECT id FROM jav.idol i where i.name = ?) order by j.release_date desc LIMIT ?,?`,
+        `SELECT * FROM jav.jav j join jav.jav_idol ji on j.id = ji.jav_id where j.hide = 0 and ji.idol_id = (SELECT id FROM jav.idol i where i.name = ?) order by j.release_date desc LIMIT ?,?`,
         [name, offset, config.listPerPageScenes]
     );
 
@@ -49,7 +49,7 @@ async function getJavByIdol(page = 1, name = '') {
     );
 
     const [{ total }] = await db.query(
-        `SELECT COUNT(*) AS total FROM jav.jav j join jav.jav_idol ji on j.id = ji.jav_id where ji.idol_id = (SELECT id FROM jav.idol i where i.name = ?)`,
+        `SELECT COUNT(*) AS total FROM jav.jav j join jav.jav_idol ji on j.id = ji.jav_id where j.hide = 0 and ji.idol_id = (SELECT id FROM jav.idol i where i.name = ?)`,
         [name]
     );
 

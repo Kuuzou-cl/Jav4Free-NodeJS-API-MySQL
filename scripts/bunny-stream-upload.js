@@ -18,18 +18,13 @@ const crypto = require('crypto');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
-const VIDEO_EXTENSIONS = new Set(['.mp4', '.mkv', '.mov', '.avi', '.wmv', '.m4v', '.webm']);
-const STREAM_API = 'https://video.bunnycdn.com';
+const { VIDEO_EXTENSIONS, STREAM_API, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
+
 const TUS_ENDPOINT = `${STREAM_API}/tusupload`;
 const CHUNK_SIZE = 64 * 1024 * 1024;
 const MAX_RETRIES = 8;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-function codeFromFile(file) {
-  const base = path.basename(file, path.extname(file));
-  return (base.includes('@') ? base.slice(base.lastIndexOf('@') + 1) : base).trim().toUpperCase();
-}
 
 function findVideos(folder) {
   const out = [];
@@ -46,43 +41,6 @@ function findVideos(folder) {
 
 function formatBytes(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
-}
-
-async function bunnyJson(url, accessKey, options = {}) {
-  const res = await fetch(url, {
-    ...options,
-    headers: { AccessKey: accessKey, accept: 'application/json', 'content-type': 'application/json', ...options.headers }
-  });
-  if (!res.ok) {
-    throw new Error(`${options.method || 'GET'} ${url} -> ${res.status} ${await res.text()}`);
-  }
-  return res.json();
-}
-
-async function resolveCredentials() {
-  const accountKey = process.env.BUNNY_API_KEY;
-  const libraryId = process.env.BUNNY_STREAM_LIBRARY_ID;
-  let apiKey = process.env.BUNNY_STREAM_API_KEY;
-
-  if (!libraryId) {
-    if (!accountKey) {
-      throw new Error('Set BUNNY_STREAM_LIBRARY_ID and BUNNY_STREAM_API_KEY (or BUNNY_API_KEY) in .env');
-    }
-    const libraries = await bunnyJson('https://api.bunny.net/videolibrary?perPage=1000', accountKey);
-    const items = Array.isArray(libraries) ? libraries : libraries.Items || [];
-    console.log('Your Stream libraries:');
-    for (const lib of items) {
-      console.log(`  ${lib.Id}\t${lib.Name}`);
-    }
-    throw new Error('Set BUNNY_STREAM_LIBRARY_ID in .env to one of the ids above and run again.');
-  }
-  if (!apiKey) {
-    if (!accountKey) {
-      throw new Error('Set BUNNY_STREAM_API_KEY (or BUNNY_API_KEY) in .env');
-    }
-    apiKey = (await bunnyJson(`https://api.bunny.net/videolibrary/${libraryId}`, accountKey)).ApiKey;
-  }
-  return { libraryId, apiKey };
 }
 
 function loadState(file) {
@@ -195,12 +153,12 @@ async function run() {
   const files = findVideos(folder);
   const stateFile = path.join(folder, 'bunny-upload-state.json');
   const state = loadState(stateFile);
-  const pending = files.filter(file => !state[codeFromFile(file)]?.done);
+  const pending = files.filter(file => !state[codeFromName(file)]?.done);
   const totalBytes = pending.reduce((sum, file) => sum + fs.statSync(file).size, 0);
   console.log(`${files.length} videos found, ${pending.length} to upload (${formatBytes(totalBytes)}).`);
 
   if (dryRun) {
-    pending.forEach(file => console.log(`  ${codeFromFile(file)}\t${formatBytes(fs.statSync(file).size)}\t${file}`));
+    pending.forEach(file => console.log(`  ${codeFromName(file)}\t${formatBytes(fs.statSync(file).size)}\t${file}`));
     return;
   }
 
@@ -208,7 +166,7 @@ async function run() {
   const failed = [];
 
   for (const [index, file] of pending.entries()) {
-    const title = codeFromFile(file);
+    const title = codeFromName(file);
     const size = fs.statSync(file).size;
     const label = `[${index + 1}/${pending.length}] ${title}`;
     try {
