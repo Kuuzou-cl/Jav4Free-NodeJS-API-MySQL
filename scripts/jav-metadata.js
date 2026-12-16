@@ -8,6 +8,7 @@
 // and never touches published videos (hide = 0) or publishes anything.
 const db = require('../services/db');
 const { getMetadata } = require('./r18');
+const { createLog } = require('./sync-log');
 
 const INCOMPLETE = `
   SELECT j.id, j.code, j.title, j.release_date,
@@ -20,12 +21,12 @@ const INCOMPLETE = `
 const compact = name => name.toLowerCase().replace(/[^a-z]/g, '');
 
 /** Names of the idols to link, or null (and a warning) if one of them cannot be resolved. */
-function resolveIdols(code, idols, known) {
+async function resolveIdols(code, idols, known, log) {
   const names = [];
   for (const idol of idols) {
     const name = known.get(idol.key) || idol.name;
     if (!name) {
-      console.warn(`${code}: create the idol "${idol.key}" in jav.idol as "Surname Given" and she will be linked`);
+      await log.warn(code, `create the idol "${idol.key}" in jav.idol as "Surname Given" and she will be linked`);
       return null;
     }
     names.push(name);
@@ -33,10 +34,10 @@ function resolveIdols(code, idols, known) {
   return names;
 }
 
-async function fillRow(row, data, known, dryRun) {
+async function fillRow(row, data, known, dryRun, log) {
   const title = !row.title && !data.needsReview ? data.title : null;
   const releaseDate = !row.release_date ? data.releaseDate : null;
-  const idols = !row.has_idols ? resolveIdols(row.code, data.idols, known) || [] : [];
+  const idols = !row.has_idols ? (await resolveIdols(row.code, data.idols, known, log)) || [] : [];
   const categories = !row.has_categories && !data.needsReview ? data.categories : [];
   if (!title && !releaseDate && !idols.length && !categories.length) return false;
 
@@ -58,7 +59,7 @@ async function fillRow(row, data, known, dryRun) {
     });
   }
   for (const name of idols) known.set(compact(name), name);
-  console.log(`${row.code} (${data.contentId}): ${[
+  await log.info(row.code, `${dryRun ? 'would fill in' : 'filled in'} from ${data.contentId}: ${[
     title && `title "${title.slice(0, 60)}"`,
     releaseDate,
     idols.length && `idols ${idols.join(' / ')}`,
@@ -69,20 +70,30 @@ async function fillRow(row, data, known, dryRun) {
 
 /** Completes the hidden videos, or only those in `codes`. */
 async function fillMetadata({ codes, dryRun = false } = {}) {
+  const log = createLog('metadata', { write: !dryRun });
   const only = codes && new Set(codes);
   const rows = (await db.query(INCOMPLETE)).filter(row => !only || only.has(row.code));
   const known = new Map((await db.query('SELECT name FROM jav.idol')).map(({ name }) => [compact(name), name]));
   let updated = 0;
-  for (const row of rows) {
-    const data = await getMetadata(row.code);
-    if (!data) {
-      console.warn(`${row.code}: not found in r18.dev`);
-      continue;
+  try {
+    for (const row of rows) {
+      const data = await getMetadata(row.code);
+      if (!data) {
+        await log.warn(row.code, 'not found in r18.dev: fill it in by hand');
+        continue;
+      }
+      if (data.needsReview && !row.title) {
+        await log.warn(row.code, 'title and categories left for manual review');
+      }
+      if (await fillRow(row, data, known, dryRun, log)) updated++;
+      if (!row.title && !data.title && !data.needsReview) {
+        await log.warn(row.code, 'no English title yet: it will be retried');
+      }
     }
-    if (data.needsReview && !row.title) {
-      console.warn(`${row.code}: title and categories left for manual review`);
-    }
-    if (await fillRow(row, data, known, dryRun)) updated++;
+    await log.finish(codes);
+  } catch (err) {
+    await log.error(err);
+    throw err;
   }
   console.log(`${new Date().toISOString()} metadata: ${rows.length} incomplete, ${updated} ${dryRun ? 'to update' : 'updated'}`);
 }

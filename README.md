@@ -51,6 +51,13 @@ or touching published videos. It runs for each new video and again every 6 hours
 what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
 and videos that present a character as a minor, which get no automatic title or categories.
 
+Both scripts also write to the `jav.sync_log` table. What still needs a person:
+
+```sql
+SELECT code, level, message, times, updated_at FROM jav.sync_log
+WHERE level <> 'info' AND resolved_at IS NULL ORDER BY code;
+```
+
 Add the poster, check the rest and publish:
 
 ```sql

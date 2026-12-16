@@ -74,3 +74,20 @@ CREATE TABLE IF NOT EXISTS jav_view (
   KEY ix_jav_view_creation (creation, jav_id),
   CONSTRAINT fk_jav_view_jav FOREIGN KEY (jav_id) REFERENCES jav (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- What the scheduled scripts (bunny-sync, jav-metadata) did and what needs a person.
+-- One row per distinct message, see scripts/sync-log.js. Times are UTC on the VPS.
+CREATE TABLE IF NOT EXISTS sync_log (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  source      VARCHAR(20)  NOT NULL,
+  level       ENUM('info', 'warning', 'error') NOT NULL,
+  code        VARCHAR(50)  NOT NULL DEFAULT '',
+  message     VARCHAR(500) NOT NULL,
+  times       INT UNSIGNED NOT NULL DEFAULT 1,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resolved_at DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_sync_log_message (source, code, message),
+  KEY ix_sync_log_pending (resolved_at, level)
+) ENGINE=InnoDB;

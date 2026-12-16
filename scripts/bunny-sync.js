@@ -13,6 +13,10 @@
 const db = require('../services/db');
 const { STREAM_API, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
 const { fillMetadata } = require('./jav-metadata');
+const { createLog } = require('./sync-log');
+
+const dryRun = process.argv.includes('--dry-run');
+const log = createLog('bunny', { write: !dryRun });
 
 const STATUS_FINISHED = 4;
 const PAGE_SIZE = 100;
@@ -34,7 +38,6 @@ async function listVideos({ libraryId, apiKey }) {
 }
 
 async function run() {
-  const dryRun = process.argv.includes('--dry-run');
   const creds = await resolveCredentials();
   const videos = await listVideos(creds);
 
@@ -51,7 +54,7 @@ async function run() {
   for (const video of finished) {
     const code = codeFromName(video.title);
     if (!CODE.test(code) || code.length > 50) {
-      console.warn(`skipped, the title is not a code: "${video.title}" (${video.guid})`);
+      await log.warn('', `skipped, the title is not a code: "${video.title}" (${video.guid})`);
       continue;
     }
     const url = `https://player.mediadelivery.net/play/${creds.libraryId}/${video.guid}`;
@@ -62,7 +65,7 @@ async function run() {
           await db.query("UPDATE jav.jav SET video = ? WHERE code = ? AND (video IS NULL OR video = '')", [url, code]);
         }
         filled++;
-        console.log(`${dryRun ? 'would fill in' : 'filled in'} the video of ${code}`);
+        await log.info(code, dryRun ? 'would fill in the video' : 'filled in the video');
       }
       continue;
     }
@@ -77,8 +80,9 @@ async function run() {
       }
     }
     created.push(code);
-    console.log(`${dryRun ? 'would create' : 'created'} ${code}`);
+    await log.info(code, dryRun ? 'would create the row' : 'created the row');
   }
+  await log.finish();
   console.log(
     `${new Date().toISOString()} ${videos.length} videos, ${finished.length} ready, ` +
     `${created.length} ${dryRun ? 'to create' : 'created'}, ${filled} ${dryRun ? 'to fill in' : 'filled in'}`
@@ -89,8 +93,8 @@ async function run() {
 }
 
 run()
-  .catch(err => {
-    console.error(err.message);
+  .catch(async err => {
+    await log.error(err);
     process.exitCode = 1;
   })
   .finally(() => db.close());
