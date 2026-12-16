@@ -7,6 +7,7 @@ const REQUEST_INTERVAL = 3000;
 const MAX_ATTEMPTS = 4;
 
 // r18.dev category (Japanese name: the English ones are censored or repeated) -> jav.category.
+// A category missing in jav.category is created with the first video that uses it.
 // Anything not listed is ignored, such as formats, sales and labels about school or minors.
 const CATEGORIES = {
   単体作品: ['Solowork'], ドキュメンタリー: ['Documentary'], モデル: ['Model'], ドラマ: ['Drama'],
@@ -25,7 +26,11 @@ const CATEGORIES = {
   主観: ['POV'], 汗だく: ['Sweat'], 'ローション・オイル': ['Lotion'], SM: ['SM'], 拘束: ['Restraint'], '縛り・緊縛': ['Restraint'],
   監禁: ['Confinement'], レズビアン: ['Lesbian'], ニューハーフ: ['Transsexual'],
   コスプレ: ['Cosplay'], 制服: ['Uniform'], ランジェリー: ['Lingerie'], 'パンスト・タイツ': ['Pantyhose'],
-  お風呂: ['Bath'], 温泉: ['Hot Spring'], '野外・露出': ['Outdoors']
+  お風呂: ['Bath'], 温泉: ['Hot Spring'], '野外・露出': ['Outdoors'],
+  'アイドル・芸能人': ['Idol and Celebrity'], 'キス・接吻': ['Kissing'], 'アクメ・オーガズム': ['Orgasm'],
+  ハメ撮り: ['Gonzo'], オナニー: ['Masturbation'], 脚フェチ: ['Foot Fetish'], ごっくん: ['Cum Swallowing'],
+  'マッサージ・リフレ': ['Massage'], エステ: ['Massage'], 水着: ['Swimsuits'], 'ベスト・総集編': ['Compilation'],
+  乱交: ['Orgy'], 手コキ: ['Handjob'], おもちゃ: ['Sex Toys'], バイブ: ['Sex Toys'], ローター: ['Sex Toys'], 電マ: ['Sex Toys']
 };
 
 // Videos that present a character as a minor or a school pupil get no automatic title or

@@ -2,6 +2,8 @@
 //   npm run jav:metadata                          -> every hidden video with something missing
 //   npm run jav:metadata -- --dry-run             -> only show what it would write
 //   npm run jav:metadata -- --dry-run DVAJ-765    -> only these codes
+//   npm run jav:metadata -- --refresh-categories  -> every hidden video: also add the categories
+//                                                    it lacks (after changing the list in r18.js)
 //
 // bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours, because
 // new releases often get their English title some days later. It only writes what is empty,
@@ -10,13 +12,15 @@ const db = require('../services/db');
 const { getMetadata } = require('./r18');
 const { createLog } = require('./sync-log');
 
-const INCOMPLETE = `
+const HIDDEN = `
   SELECT j.id, j.code, j.title, j.release_date,
-    EXISTS (SELECT 1 FROM jav.jav_idol ji WHERE ji.jav_id = j.id) AS has_idols,
-    EXISTS (SELECT 1 FROM jav.jav_category jc WHERE jc.jav_id = j.id) AS has_categories
+    (SELECT JSON_ARRAYAGG(c.name) FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id
+      WHERE jc.jav_id = j.id) AS categories,
+    EXISTS (SELECT 1 FROM jav.jav_idol ji WHERE ji.jav_id = j.id) AS has_idols
   FROM jav.jav j WHERE j.hide = 1
-  HAVING title IS NULL OR title = '' OR release_date IS NULL OR NOT has_idols OR NOT has_categories
-  ORDER BY id`;
+  ORDER BY j.id`;
+
+const isIncomplete = row => !row.title || !row.release_date || !row.has_idols || !row.categories;
 
 const compact = name => name.toLowerCase().replace(/[^a-z]/g, '');
 
@@ -34,11 +38,14 @@ async function resolveIdols(code, idols, known, log) {
   return names;
 }
 
-async function fillRow(row, data, known, dryRun, log) {
+async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
   const title = !row.title && !data.needsReview ? data.title : null;
   const releaseDate = !row.release_date ? data.releaseDate : null;
   const idols = !row.has_idols ? (await resolveIdols(row.code, data.idols, known, log)) || [] : [];
-  const categories = !row.has_categories && !data.needsReview ? data.categories : [];
+  const current = row.categories || [];
+  const categories = (refreshCategories || !current.length) && !data.needsReview
+    ? data.categories.filter(name => !current.includes(name))
+    : [];
   if (!title && !releaseDate && !idols.length && !categories.length) return false;
 
   if (!dryRun) {
@@ -54,6 +61,11 @@ async function fillRow(row, data, known, dryRun, log) {
         await tx.query('INSERT IGNORE INTO jav.jav_idol (jav_id, idol_id) SELECT ?, id FROM jav.idol WHERE name IN (?)', [row.id, idols]);
       }
       if (categories.length) {
+        const existing = new Set((await tx.query('SELECT name FROM jav.category')).map(({ name }) => name));
+        const missing = categories.filter(name => !existing.has(name));
+        if (missing.length) {
+          await tx.query('INSERT IGNORE INTO jav.category (name) VALUES ?', [missing.map(name => [name])]);
+        }
         await tx.query('INSERT IGNORE INTO jav.jav_category (jav_id, category_id) SELECT ?, id FROM jav.category WHERE name IN (?)', [row.id, categories]);
       }
     });
@@ -69,10 +81,11 @@ async function fillRow(row, data, known, dryRun, log) {
 }
 
 /** Completes the hidden videos, or only those in `codes`. */
-async function fillMetadata({ codes, dryRun = false } = {}) {
+async function fillMetadata({ codes, dryRun = false, refreshCategories = false } = {}) {
   const log = createLog('metadata', { write: !dryRun });
   const only = codes && new Set(codes);
-  const rows = (await db.query(INCOMPLETE)).filter(row => !only || only.has(row.code));
+  const rows = (await db.query(HIDDEN))
+    .filter(row => (refreshCategories || isIncomplete(row)) && (!only || only.has(row.code)));
   const known = new Map((await db.query('SELECT name FROM jav.idol')).map(({ name }) => [compact(name), name]));
   let updated = 0;
   try {
@@ -85,7 +98,7 @@ async function fillMetadata({ codes, dryRun = false } = {}) {
       if (data.needsReview && !row.title) {
         await log.warn(row.code, 'title and categories left for manual review');
       }
-      if (await fillRow(row, data, known, dryRun, log)) updated++;
+      if (await fillRow(row, data, known, { dryRun, refreshCategories, log })) updated++;
       if (!row.title && !data.title && !data.needsReview) {
         await log.warn(row.code, 'no English title yet: it will be retried');
       }
@@ -95,7 +108,7 @@ async function fillMetadata({ codes, dryRun = false } = {}) {
     await log.error(err);
     throw err;
   }
-  console.log(`${new Date().toISOString()} metadata: ${rows.length} incomplete, ${updated} ${dryRun ? 'to update' : 'updated'}`);
+  console.log(`${new Date().toISOString()} metadata: ${rows.length} ${refreshCategories ? 'hidden' : 'incomplete'}, ${updated} ${dryRun ? 'to update' : 'updated'}`);
 }
 
 module.exports = { fillMetadata };
@@ -103,7 +116,11 @@ module.exports = { fillMetadata };
 if (require.main === module) {
   const args = process.argv.slice(2);
   const codes = args.filter(arg => !arg.startsWith('--')).map(arg => arg.toUpperCase());
-  fillMetadata({ codes: codes.length ? codes : undefined, dryRun: args.includes('--dry-run') })
+  fillMetadata({
+    codes: codes.length ? codes : undefined,
+    dryRun: args.includes('--dry-run'),
+    refreshCategories: args.includes('--refresh-categories')
+  })
     .catch(err => {
       console.error(err.message);
       process.exitCode = 1;

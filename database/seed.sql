@@ -4,7 +4,7 @@ USE jav;
 INSERT IGNORE INTO category (id, name) VALUES
   (1,'Solowork'), (2,'Big Tits'), (3,'Documentary'), (4,'Censored'), (5,'Model'), (6,'Creampie'),
   (7,'Beautiful Girl'), (8,'Slut'), (9,'Slender'), (10,'Petite'), (11,'Submissive Men'), (12,'Shaved'),
-  (13,'Small Tits'), (14,'Lolicon'), (15,'POV'), (16,'Office Lady'), (17,'Pantyhose'), (18,'Cuckold'),
+  (13,'Small Tits'), (15,'POV'), (16,'Office Lady'), (17,'Pantyhose'), (18,'Cuckold'),
   (19,'Bath'), (20,'Netorare'), (21,'Cheating'), (22,'Drunk'), (23,'3P, 4P'), (24,'Hardcore'),
   (25,'Gal'), (26,'Promiscuity'), (27,'Tanned'), (28,'Cowgirl'), (29,'Abuse'), (30,'Drama'),
   (31,'Confinement'), (32,'Drugged'), (33,'Married Woman'), (34,'Lotion'), (35,'Cosplay'), (36,'Restraint'),
@@ -14,7 +14,7 @@ INSERT IGNORE INTO category (id, name) VALUES
   (55,'Very Small Girl'), (56,'Adopted Daughter'), (57,'Little Sister'), (58,'Lesbian'), (59,'Amateur'), (60,'Female College Student'),
   (61,'Tsundere'), (62,'Widow'), (63,'Uniform'), (64,'Mother'), (65,'Nampa'), (66,'Prostitute'),
   (67,'Bukkake'), (68,'Gangbang'), (69,'Hot Spring'), (70,'SM'), (71,'Huge Cock'), (72,'Bloomers'),
-  (73,'Black Actor'), (74,'BBC'), (75,'Anal'), (76,'Shotacon'), (77,'Stewardess'), (78,'Transsexual'),
+  (73,'Black Actor'), (74,'BBC'), (75,'Anal'), (77,'Stewardess'), (78,'Transsexual'),
   (79,'Outdoors'), (80,'Debut Production'), (81,'Nurse');
 
 INSERT IGNORE INTO jav (id, code, title, release_date, video, poster, hide) VALUES
