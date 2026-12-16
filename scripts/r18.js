@@ -1,0 +1,133 @@
+// Video metadata from r18.dev (structured data under the CC0 licence), translated to the
+// names used in this database.
+const { toHiragana, toRomaji } = require('./kana');
+
+const DETAIL = 'https://r18.dev/videos/vod/movies/detail/-';
+const REQUEST_INTERVAL = 3000;
+const MAX_ATTEMPTS = 4;
+
+// r18.dev category (Japanese name: the English ones are censored or repeated) -> jav.category.
+// Anything not listed is ignored, such as formats, sales and labels about school or minors.
+const CATEGORIES = {
+  単体作品: ['Solowork'], ドキュメンタリー: ['Documentary'], モデル: ['Model'], ドラマ: ['Drama'],
+  デビュー作品: ['Debut Production'], 素人: ['Amateur'], 'ファン感謝・訪問': ['Fan Appreciation'],
+  巨乳: ['Big Tits'], 巨乳フェチ: ['Big Tits'], 超乳: ['Big Tits'], '貧乳・微乳': ['Small Tits'],
+  スレンダー: ['Slender'], 小柄: ['Petite'], 巨尻: ['Huge Butt'], 尻フェチ: ['Huge Butt'],
+  美少女: ['Beautiful Girl'], ギャル: ['Gal'], 日焼け: ['Tanned'], パイパン: ['Shaved'], ツンデレ: ['Tsundere'],
+  痴女: ['Slut'], '淫乱・ハード系': ['Promiscuity'], 鬼畜: ['Hardcore'], M男: ['Submissive Men'],
+  '人妻・主婦': ['Married Woman'], '若妻・幼妻': ['Married Woman'], 熟女: ['Mature Woman'], 未亡人: ['Widow'],
+  お姉さん: ['Older Sister'], お母さん: ['Mother'], 義母: ['Mother'], OL: ['Office Lady'], 女教師: ['Female Teacher'],
+  女子大生: ['Female College Student'], '看護婦・ナース': ['Nurse'], スチュワーデス: ['Stewardess'],
+  '寝取り・寝取られ・NTR': ['Cuckold', 'Netorare'], 不倫: ['Cheating'], ナンパ: ['Nampa'],
+  中出し: ['Creampie'], フェラ: ['Blowjob'], イラマチオ: ['Deep Throating'], パイズリ: ['Titty Fuck'], 顔射: ['Facial'],
+  ぶっかけ: ['Bukkake'], 潮吹き: ['Squirting'], 騎乗位: ['Cowgirl'], '3P・4P': ['3P, 4P'],
+  アナル: ['Anal'], アナルセックス: ['Anal'], 'デカチン・巨根': ['Huge Cock'], 黒人男優: ['Black Actor'],
+  主観: ['POV'], 汗だく: ['Sweat'], 'ローション・オイル': ['Lotion'], SM: ['SM'], 拘束: ['Restraint'], '縛り・緊縛': ['Restraint'],
+  監禁: ['Confinement'], レズビアン: ['Lesbian'], ニューハーフ: ['Transsexual'],
+  コスプレ: ['Cosplay'], 制服: ['Uniform'], ランジェリー: ['Lingerie'], 'パンスト・タイツ': ['Pantyhose'],
+  お風呂: ['Bath'], 温泉: ['Hot Spring'], '野外・露出': ['Outdoors']
+};
+
+// Videos that present a character as a minor or a school pupil get no automatic title or
+// categories: a person has to decide what to do with them.
+const REVIEW_CATEGORIES = new Set([
+  '女子校生', 'セーラー服', '学生服', '学園もの', '競泳・スクール水着', '体操着・ブルマ', 'その他学生', 'ショタ', 'ミニ系', 'ロリ系'
+]);
+const REVIEW_EN = /\b(school\w*|student|pupil|freshman|j-?kei|jk|teen\w*|under-?age\w*|minor|loli\w*|shota\w*|niece|nephew|child\w*|kids?|(little|young|small) (girl|boy|sister|brother)s?|1[0-7][- ]years?[- ]old)\b/i;
+const REVIEW_JA = /女子.?[校高●○〇]|[●○〇]生|女子中|学生|生徒|教え子|制服美少女|スク水|J[KC系]|ロリ|ショタ|姪|幼い|少女(?!漫画)/;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function getJson(path) {
+  for (let attempt = 1; ; attempt++) {
+    await sleep(REQUEST_INTERVAL);
+    const res = await fetch(`${DETAIL}/${path}/json`, {
+      signal: AbortSignal.timeout(30000),
+      headers: { accept: 'application/json' }
+    });
+    if (res.ok) return res.json();
+    if (res.status === 404) return null;
+    if (res.status !== 429 || attempt === MAX_ATTEMPTS) throw new Error(`r18.dev -> ${res.status}`);
+    const wait = Math.min(Number(res.headers.get('retry-after')) || 60, 300);
+    console.warn(`r18.dev asks to slow down, waiting ${wait}s`);
+    await sleep(wait * 1000);
+  }
+}
+
+/**
+ * The video with exactly this code, or null. r18.dev's own search by code is loose
+ * ("MIDA-900" returns mida00090), so ids are built here and search results are checked.
+ */
+async function findVideo(code) {
+  const [, series, number, suffix] = code.toLowerCase().match(/^(.+)-(\d+)([a-z]?)$/) || [];
+  if (!series) return null;
+  const id = series.replace(/-/g, '') + number.padStart(5, '0') + suffix;
+  // Some studios (SOD: START, DLDSS...) put a "1" in front.
+  for (const contentId of [id, `1${id}`]) {
+    const video = await getJson(`combined=${contentId}`);
+    if (video) return video;
+  }
+  const found = await getJson(`dvd_id=${encodeURIComponent(code)}`);
+  const exact = new RegExp(`^(h_\\d+|\\d+)?${series.replace(/-/g, '')}0*${Number(number)}${suffix}$`);
+  if (!found || !exact.test(found.content_id)) return null;
+  return getJson(`combined=${found.content_id}`);
+}
+
+const compact = name => name.toLowerCase().replace(/[^a-z]/g, '');
+const capitalize = word => word.charAt(0).toUpperCase() + word.slice(1);
+// "Yūri" and "yuuri", "Ōtsuki" and "ootsuki" -> same text.
+const looseVowels = text => compact(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+  .replace(/ou|oo/g, 'o').replace(/uu/g, 'u');
+
+/**
+ * An actress as { key, name }: `key` is the romaji without spaces, used to find her in
+ * jav.idol; `name` is "Surname Given", or null when the source does not say where the
+ * surname ends.
+ */
+function idolFrom(actress) {
+  const kana = toHiragana((actress.name_kana || '').replace(/\s+/g, ''));
+  const key = kana && toRomaji(kana);
+  if (!key) return { key: compact(actress.name_romaji || ''), name: null };
+
+  const kanji = (actress.name_kanji || '').replace(/\s+/g, '');
+  if (kanji && toRomaji(kanji) !== null && !/\s/.test((actress.name_romaji || '').trim())) {
+    return { key, name: capitalize(key) };
+  }
+  // "Yua Mikami": the surname is the last word.
+  const words = (actress.name_romaji || '').trim().split(/\s+/);
+  if (words.length === 2) {
+    for (let i = 1; i < key.length; i++) {
+      if (looseVowels(key.slice(0, i)) === looseVowels(words[1]) && looseVowels(key.slice(i)) === looseVowels(words[0])) {
+        return { key, name: `${capitalize(key.slice(0, i))} ${capitalize(key.slice(i))}` };
+      }
+    }
+  }
+  // 藍瀬ミナ: the given name is the part already written in kana.
+  const [given] = kanji.match(/[ぁ-ゖァ-ヴー]+$/) || [];
+  if (given && given.length < kanji.length && kana.endsWith(toHiragana(given))) {
+    const surname = kana.slice(0, -given.length);
+    if (surname) return { key, name: `${capitalize(toRomaji(surname))} ${capitalize(toRomaji(given))}` };
+  }
+  return { key, name: null };
+}
+
+/** { title, releaseDate, idols, categories, needsReview } for a code, or null if unknown. */
+async function getMetadata(code) {
+  const video = await findVideo(code);
+  if (!video) return null;
+  const labels = (video.categories || []).map(category => category.name_ja);
+  const title = (video.title_en || '').trim();
+  const needsReview = labels.some(label => REVIEW_CATEGORIES.has(label)) ||
+    REVIEW_EN.test(title.replace(/college student|university student/gi, '')) ||
+    REVIEW_JA.test((video.title_ja || '').replace(/女子大生|大学生|学生寮|美少女/g, ''));
+  return {
+    contentId: video.content_id,
+    title: title && title.length <= 500 ? title : null,
+    releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(video.release_date || '') ? video.release_date : null,
+    idols: (video.actresses || []).map(idolFrom),
+    categories: [...new Set(labels.flatMap(label => CATEGORIES[label] || []))],
+    needsReview
+  };
+}
+
+module.exports = { getMetadata };

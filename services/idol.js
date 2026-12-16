@@ -4,7 +4,7 @@ const config = require('../config');
 
 async function getRandomByLimit(limit = 1) {
     const rows = await db.query(
-        `SELECT i.*, count(ji.idol_id) as quantity FROM jav.idol i JOIN jav_idol ji on ji.idol_id = i.id GROUP by i.id order by RAND() LIMIT 0,?`,
+        `SELECT i.*, count(ji.idol_id) as quantity FROM jav.idol i JOIN jav_idol ji on ji.idol_id = i.id JOIN jav.jav j on j.id = ji.jav_id and j.hide = 0 GROUP by i.id order by RAND() LIMIT 0,?`,
         [helper.toInt(limit, 1, 1, 100)]
     );
     return{
@@ -16,11 +16,11 @@ async function getbypage(page = 1) {
     const offset = helper.getOffset(page, config.listPerPageIdols);
 
     const rows = await db.query(
-        `SELECT i.*, count(ji.idol_id) as quantity FROM jav.idol i JOIN jav_idol ji on ji.idol_id = i.id GROUP by i.id order by i.name LIMIT ?,?`,
+        `SELECT i.*, count(ji.idol_id) as quantity FROM jav.idol i JOIN jav_idol ji on ji.idol_id = i.id JOIN jav.jav j on j.id = ji.jav_id and j.hide = 0 GROUP by i.id order by i.name LIMIT ?,?`,
         [offset, config.listPerPageIdols]
     );
     const [{ total }] = await db.query(
-        `SELECT COUNT(DISTINCT ji.idol_id) AS total FROM jav.idol i JOIN jav_idol ji on ji.idol_id = i.id`
+        `SELECT COUNT(DISTINCT ji.idol_id) AS total FROM jav.idol i JOIN jav_idol ji on ji.idol_id = i.id JOIN jav.jav j on j.id = ji.jav_id and j.hide = 0`
     );
 
     const pagesData = helper.getCountPages(page,config.listPerPageIdols,total);

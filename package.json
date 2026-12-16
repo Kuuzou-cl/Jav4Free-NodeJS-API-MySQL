@@ -16,6 +16,7 @@
     "db:move-idol-posters": "node database/move-idol-posters.js",
     "bunny:upload": "node scripts/bunny-stream-upload.js",
     "bunny:sync": "node scripts/bunny-sync.js",
+    "jav:metadata": "node scripts/jav-metadata.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

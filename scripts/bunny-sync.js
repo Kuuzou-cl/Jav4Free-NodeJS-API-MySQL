@@ -7,11 +7,12 @@
 // Needs BUNNY_STREAM_LIBRARY_ID and BUNNY_STREAM_API_KEY in .env; the library's read-only
 // key is enough.
 //
-// The code is the video title. New rows are hidden (hide = 1) and only have `code` and
-// `video`: fill in the rest and set hide = 0 to publish. In existing rows only an
+// The code is the video title. New rows are hidden (hide = 1) with `code` and `video`;
+// jav-metadata.js then fills in what it can. Set hide = 0 to publish. In existing rows only an
 // empty `video` is changed.
 const db = require('../services/db');
 const { STREAM_API, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
+const { fillMetadata } = require('./jav-metadata');
 
 const STATUS_FINISHED = 4;
 const PAGE_SIZE = 100;
@@ -45,7 +46,7 @@ async function run() {
     .filter(video => video.status === STATUS_FINISHED)
     .sort((a, b) => a.dateUploaded.localeCompare(b.dateUploaded));
 
-  let created = 0;
+  const created = [];
   let filled = 0;
   for (const video of finished) {
     const code = codeFromName(video.title);
@@ -75,13 +76,16 @@ async function run() {
         throw err;
       }
     }
-    created++;
+    created.push(code);
     console.log(`${dryRun ? 'would create' : 'created'} ${code}`);
   }
   console.log(
     `${new Date().toISOString()} ${videos.length} videos, ${finished.length} ready, ` +
-    `${created} ${dryRun ? 'to create' : 'created'}, ${filled} ${dryRun ? 'to fill in' : 'filled in'}`
+    `${created.length} ${dryRun ? 'to create' : 'created'}, ${filled} ${dryRun ? 'to fill in' : 'filled in'}`
   );
+  if (created.length && !dryRun) {
+    await fillMetadata({ codes: created });
+  }
 }
 
 run()

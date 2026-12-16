@@ -5,6 +5,7 @@ const config = require('../config');
 async function getHotCategories(limit = 6) {
     const rows = await db.query(
         `select c.id, c.name, count(jc.category_id) as countJav from jav.jav_category jc join jav.category c on jc.category_id = c.id
+        join jav.jav j on j.id = jc.jav_id and j.hide = 0
         group by jc.category_id order by countJav desc limit 0,?`,
         [helper.toInt(limit, 6, 1, 100)]
     );

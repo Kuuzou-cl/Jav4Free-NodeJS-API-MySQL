@@ -44,10 +44,17 @@ processing. The video title is the `code`. On the VPS pm2 runs it every 10 minut
 (`pm2 logs "Jav4Free Bunny sync"`); it needs `BUNNY_STREAM_LIBRARY_ID` and
 `BUNNY_STREAM_API_KEY` (the read-only key is enough) in `/opt/jav4free/.env`.
 
-New rows are hidden and only have `code` and `video`. Fill in the rest, then publish:
+New rows are hidden. `npm run jav:metadata` then fills in their title, release date, idols
+and categories from [r18.dev](https://r18.dev/dumps) (CC0 data), without overwriting anything
+or touching published videos. It runs for each new video and again every 6 hours
+(`pm2 logs "Jav4Free Metadata"`), since titles can take days to be translated. Its log names
+what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
+and videos that present a character as a minor, which get no automatic title or categories.
+
+Add the poster, check the rest and publish:
 
 ```sql
-UPDATE jav.jav SET title = '...', release_date = '2026-12-15', poster = 'https://...', hide = 0
+UPDATE jav.jav SET poster = 'https://...', hide = 0
 WHERE code = 'DVAJ-765';
 ```
 

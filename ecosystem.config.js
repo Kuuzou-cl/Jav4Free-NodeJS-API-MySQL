@@ -14,6 +14,14 @@ module.exports = {
             cwd: __dirname,
             autorestart: false,
             cron_restart: '*/10 * * * *'
+        },
+        {
+            // Same, every 6 hours: retries the hidden videos that still miss some data.
+            name: 'Jav4Free Metadata',
+            script: 'scripts/jav-metadata.js',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '7 */6 * * *'
         }
     ]
 }
