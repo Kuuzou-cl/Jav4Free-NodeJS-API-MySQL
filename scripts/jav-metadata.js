@@ -4,10 +4,14 @@
 //   npm run jav:metadata -- --dry-run DVAJ-765    -> only these codes
 //   npm run jav:metadata -- --refresh-categories  -> every hidden video: also add the categories
 //                                                    it lacks (after changing the list in r18.js)
+//   npm run jav:english-titles                    -> replace the Japanese titles with the English
+//                                                    ones r18.dev has since added (also published
+//                                                    videos); takes --dry-run and codes too
 //
-// bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours, because
-// new releases often get their English title some days later. It only writes what is empty,
-// and never touches published videos (hide = 0) or publishes anything.
+// bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It only
+// writes what is empty, and never touches published videos (hide = 0) or publishes anything.
+// New releases often get their English title some days later: until then the title is the
+// Japanese one, and pm2 runs --english-titles once a day to replace it.
 const db = require('../services/db');
 const { getMetadata } = require('./r18');
 const { createLog } = require('./sync-log');
@@ -21,6 +25,9 @@ const HIDDEN = `
   ORDER BY j.id`;
 
 const isIncomplete = row => !row.title || !row.release_date || !row.has_idols || !row.categories;
+
+// Hiragana, katakana (not the "・" also used in English titles) or kanji.
+const JAPANESE = /[\u3041-\u3096\u30a1-\u30fa\u4e00-\u9fff]/;
 
 const compact = name => name.toLowerCase().replace(/[^a-z]/g, '');
 
@@ -39,7 +46,7 @@ async function resolveIdols(code, idols, known, log) {
 }
 
 async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
-  const title = !row.title && !data.needsReview ? data.title : null;
+  const title = !row.title && !data.needsReview ? data.title || data.titleJa : null;
   const releaseDate = !row.release_date ? data.releaseDate : null;
   const idols = !row.has_idols ? (await resolveIdols(row.code, data.idols, known, log)) || [] : [];
   const current = row.categories || [];
@@ -72,7 +79,7 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
   }
   for (const name of idols) known.set(compact(name), name);
   await log.info(row.code, `${dryRun ? 'would fill in' : 'filled in'} from ${data.contentId}: ${[
-    title && `title "${title.slice(0, 60)}"`,
+    title && `${title === data.title ? 'title' : 'Japanese title'} "${title.slice(0, 60)}"`,
     releaseDate,
     idols.length && `idols ${idols.join(' / ')}`,
     categories.length && `categories ${categories.join(' / ')}`
@@ -99,8 +106,8 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
         await log.warn(row.code, 'title and categories left for manual review');
       }
       if (await fillRow(row, data, known, { dryRun, refreshCategories, log })) updated++;
-      if (!row.title && !data.title && !data.needsReview) {
-        await log.warn(row.code, 'no English title yet: it will be retried');
+      if (!row.title && !data.title && !data.titleJa && !data.needsReview) {
+        await log.warn(row.code, 'r18.dev has no title for it yet: it will be retried');
       }
     }
     await log.finish(codes);
@@ -111,16 +118,43 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
   console.log(`${new Date().toISOString()} metadata: ${rows.length} ${refreshCategories ? 'hidden' : 'incomplete'}, ${updated} ${dryRun ? 'to update' : 'updated'}`);
 }
 
-module.exports = { fillMetadata };
+/**
+ * Replaces the Japanese titles (of hidden and published videos, or only those in `codes`)
+ * with the English title, once r18.dev has one. A title left for manual review stays as it is.
+ */
+async function replaceJapaneseTitles({ codes, dryRun = false } = {}) {
+  const log = createLog('titles', { write: !dryRun });
+  const only = codes && new Set(codes);
+  const rows = (await db.query('SELECT id, code, title FROM jav.jav WHERE title IS NOT NULL ORDER BY id'))
+    .filter(row => JAPANESE.test(row.title) && (!only || only.has(row.code)));
+  let updated = 0;
+  try {
+    for (const row of rows) {
+      const data = await getMetadata(row.code);
+      if (!data || !data.title || data.needsReview) continue;
+      if (!dryRun) {
+        await db.query('UPDATE jav.jav SET title = ? WHERE id = ? AND title = ?', [data.title, row.id, row.title]);
+      }
+      updated++;
+      await log.info(row.code, `${dryRun ? 'would replace' : 'replaced'} the Japanese title with "${data.title.slice(0, 60)}"`);
+    }
+    await log.finish(codes);
+  } catch (err) {
+    await log.error(err);
+    throw err;
+  }
+  console.log(`${new Date().toISOString()} titles: ${rows.length} in Japanese, ${updated} ${dryRun ? 'to replace' : 'replaced'}`);
+}
+
+module.exports = { fillMetadata, replaceJapaneseTitles };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const codes = args.filter(arg => !arg.startsWith('--')).map(arg => arg.toUpperCase());
-  fillMetadata({
-    codes: codes.length ? codes : undefined,
-    dryRun: args.includes('--dry-run'),
-    refreshCategories: args.includes('--refresh-categories')
-  })
+  const options = { codes: codes.length ? codes : undefined, dryRun: args.includes('--dry-run') };
+  (args.includes('--english-titles')
+    ? replaceJapaneseTitles(options)
+    : fillMetadata({ ...options, refreshCategories: args.includes('--refresh-categories') }))
     .catch(err => {
       console.error(err.message);
       process.exitCode = 1;

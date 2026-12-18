@@ -47,7 +47,10 @@ processing. The video title is the `code`. On the VPS pm2 runs it every 10 minut
 New rows are hidden. `npm run jav:metadata` then fills in their title, release date, idols
 and categories from [r18.dev](https://r18.dev/dumps) (CC0 data), without overwriting anything
 or touching published videos. It runs for each new video and again every 6 hours
-(`pm2 logs "Jav4Free Metadata"`), since titles can take days to be translated. Its log names
+(`pm2 logs "Jav4Free Metadata"`). English titles can take days to appear on r18.dev: until
+then the title is the Japanese one, and `npm run jav:english-titles` replaces it once r18.dev
+has it in English, in hidden and published videos alike. pm2 runs it once a day
+(`pm2 logs "Jav4Free English titles"`). Its log names
 what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
 and videos that present a character as a minor, which get no automatic title or categories.
 

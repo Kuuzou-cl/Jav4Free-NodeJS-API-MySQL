@@ -22,6 +22,15 @@ module.exports = {
             cwd: __dirname,
             autorestart: false,
             cron_restart: '7 */6 * * *'
+        },
+        {
+            // Same, once a day: replaces the Japanese titles once r18.dev has them in English.
+            name: 'Jav4Free English titles',
+            script: 'scripts/jav-metadata.js',
+            args: '--english-titles',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '37 4 * * *'
         }
     ]
 }

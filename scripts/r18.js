@@ -116,18 +116,23 @@ function idolFrom(actress) {
   return { key, name: null };
 }
 
-/** { title, releaseDate, idols, categories, needsReview } for a code, or null if unknown. */
+/**
+ * { title, titleJa, releaseDate, idols, categories, needsReview } for a code, or null if
+ * unknown. `title` is the English title, often missing for some days after the release.
+ */
 async function getMetadata(code) {
   const video = await findVideo(code);
   if (!video) return null;
   const labels = (video.categories || []).map(category => category.name_ja);
   const title = (video.title_en || '').trim();
+  const titleJa = (video.title_ja || '').trim();
   const needsReview = labels.some(label => REVIEW_CATEGORIES.has(label)) ||
     REVIEW_EN.test(title.replace(/college student|university student/gi, '')) ||
-    REVIEW_JA.test((video.title_ja || '').replace(/女子大生|大学生|学生寮|美少女/g, ''));
+    REVIEW_JA.test(titleJa.replace(/女子大生|大学生|学生寮|美少女/g, ''));
   return {
     contentId: video.content_id,
     title: title && title.length <= 500 ? title : null,
+    titleJa: titleJa && titleJa.length <= 500 ? titleJa : null,
     releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(video.release_date || '') ? video.release_date : null,
     idols: (video.actresses || []).map(idolFrom),
     categories: [...new Set(labels.flatMap(label => CATEGORIES[label] || []))],

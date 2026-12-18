@@ -17,6 +17,7 @@
     "bunny:upload": "node scripts/bunny-stream-upload.js",
     "bunny:sync": "node scripts/bunny-sync.js",
     "jav:metadata": "node scripts/jav-metadata.js",
+    "jav:english-titles": "node scripts/jav-metadata.js --english-titles",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
