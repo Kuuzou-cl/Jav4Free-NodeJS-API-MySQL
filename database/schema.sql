@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS jav_idol (
   CONSTRAINT fk_jav_idol_idol FOREIGN KEY (idol_id) REFERENCES idol (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- One row per page view (javs/getjavbycode); used by the weekly top.
+-- One row per view counted by the website (javs/addview); used by the weekly top.
 CREATE TABLE IF NOT EXISTS jav_view (
   id       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   jav_id   INT UNSIGNED NOT NULL,
@@ -114,10 +114,10 @@ SELECT * FROM (
     ROW('category', '女子校生', 0), ROW('category', 'セーラー服', 0), ROW('category', '学生服', 0), ROW('category', '学園もの', 0),
     ROW('category', '競泳・スクール水着', 0), ROW('category', '体操着・ブルマ', 0), ROW('category', 'その他学生', 0), ROW('category', 'ショタ', 0),
     ROW('category', 'ミニ系', 0), ROW('category', 'ロリ系', 0),
-    ROW('title_en', 'school*', 0), ROW('title_en', 'student', 0), ROW('title_en', 'pupil', 0),
-    ROW('title_en', 'freshman', 0), ROW('title_en', 'j-kei', 0), ROW('title_en', 'jk', 0), ROW('title_en', 'teen*', 0),
-    ROW('title_en', 'under-age*', 0), ROW('title_en', 'minor', 0), ROW('title_en', 'loli*', 0),
-    ROW('title_en', 'shota*', 0), ROW('title_en', 'niece', 0), ROW('title_en', 'nephew', 0), ROW('title_en', 'child*', 0),
+    ROW('title_en', 'school*', 0), ROW('title_en', 'student', 0), ROW('title_en', 'students', 0), ROW('title_en', 'pupil', 0), ROW('title_en', 'pupils', 0),
+    ROW('title_en', 'freshman', 0), ROW('title_en', 'freshmen', 0), ROW('title_en', 'j-kei', 0), ROW('title_en', 'jk', 0), ROW('title_en', 'teen*', 0),
+    ROW('title_en', 'under-age*', 0), ROW('title_en', 'minor', 0), ROW('title_en', 'minors', 0), ROW('title_en', 'loli*', 0),
+    ROW('title_en', 'shota*', 0), ROW('title_en', 'niece', 0), ROW('title_en', 'nieces', 0), ROW('title_en', 'nephew', 0), ROW('title_en', 'nephews', 0), ROW('title_en', 'child*', 0),
     ROW('title_en', 'kid', 0), ROW('title_en', 'kids', 0), ROW('title_en', 'little girl', 0),
     ROW('title_en', 'little girls', 0), ROW('title_en', 'little boy', 0), ROW('title_en', 'little boys', 0),
     ROW('title_en', 'little sister', 0), ROW('title_en', 'little sisters', 0), ROW('title_en', 'little brother', 0),
@@ -132,7 +132,8 @@ SELECT * FROM (
     ROW('title_en', '13 years old', 0), ROW('title_en', '14 year old', 0), ROW('title_en', '14 years old', 0),
     ROW('title_en', '15 year old', 0), ROW('title_en', '15 years old', 0), ROW('title_en', '16 year old', 0),
     ROW('title_en', '16 years old', 0), ROW('title_en', '17 year old', 0), ROW('title_en', '17 years old', 0),
-    ROW('title_en', 'college student', 1), ROW('title_en', 'university student', 1),
+    ROW('title_en', 'college student', 1), ROW('title_en', 'college students', 1),
+    ROW('title_en', 'university student', 1), ROW('title_en', 'university students', 1),
     ROW('title_ja', '女子?校', 0), ROW('title_ja', '女子?高', 0), ROW('title_ja', '女子?●', 0), ROW('title_ja', '女子?○', 0),
     ROW('title_ja', '女子?〇', 0), ROW('title_ja', '●生', 0), ROW('title_ja', '○生', 0), ROW('title_ja', '〇生', 0),
     ROW('title_ja', '女子中', 0), ROW('title_ja', '学生', 0), ROW('title_ja', '生徒', 0), ROW('title_ja', '教え子', 0),
@@ -143,3 +144,10 @@ SELECT * FROM (
     ROW('title_ja', '少女漫画', 1)
 ) AS initial (kind, word, allowed)
 WHERE NOT EXISTS (SELECT 1 FROM blocked_word);
+
+-- Videos that a person has reviewed and that skip blocked_word: one row per code.
+CREATE TABLE IF NOT EXISTS approved_video (
+  code       VARCHAR(50) NOT NULL,
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (code)
+) ENGINE=InnoDB;

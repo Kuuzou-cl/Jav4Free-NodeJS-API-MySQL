@@ -87,6 +87,13 @@ INSERT INTO jav.blocked_word (kind, word) VALUES ('title_en', 'cheerleader');
 DELETE FROM jav.blocked_word WHERE kind = 'title_en' AND word = 'cheerleader';
 ```
 
+To complete a video that you have reviewed without changing the words, approve its code. From the
+next run it gets its title, categories and poster like any other:
+
+```sql
+INSERT INTO jav.approved_video (code) VALUES ('ABC-123');
+```
+
 A change counts from the next run; titles already saved stay as they are. If the table is empty
 the scripts stop with an error, and the next deploy fills it in again with the initial words.
 

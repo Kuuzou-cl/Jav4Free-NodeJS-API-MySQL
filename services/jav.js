@@ -52,10 +52,6 @@ async function getJavByCode(code = 0) {
             [javId]
         );
         rowsJav[0].idols = helper.emptyOrRows(rowsIdols);
-        await db.query(
-            `INSERT INTO jav_view (jav_id) VALUES (?)`,
-            [javId]
-        );
     }
 
     return {
@@ -201,6 +197,15 @@ async function getHistoryJav(history = [], page = 1) {
     }
 }
 
+/** Counts a view of a published video. The website asks for it once a person opens its page. */
+async function addView(id) {
+    await db.query(
+        `INSERT INTO jav.jav_view (jav_id) SELECT id FROM jav.jav WHERE id = ? AND hide = 0`,
+        [helper.toInt(id, 0)]
+    );
+    return { Response: true };
+}
+
 /** The most watched videos of the last 7 days. */
 async function getJavByViews(page = 1) {
     const offset = helper.getOffset(page, config.listPerPageJavs);
@@ -282,6 +287,7 @@ module.exports = {
     getJavByCode,
     getJavByRand,
     getRelatedJavs,
+    addView,
     getSitemap,
     getJavByPage,
     getJavByViews,

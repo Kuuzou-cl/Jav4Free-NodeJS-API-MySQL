@@ -92,6 +92,16 @@ router.get('/getjavbyid', async function(req, res, next) {
   }
 });
 
+/* Count a view of a Jav */
+router.post('/addview', async function (req, res, next) {
+  try {
+    res.json(await javs.addView(req.body.id));
+  } catch (err) {
+    console.error(`Error while counting a view `, err.message);
+    next(err);
+  }
+});
+
 /* Get Jav History */
 router.post('/historyJav', async function (req, res, next) {
   try {

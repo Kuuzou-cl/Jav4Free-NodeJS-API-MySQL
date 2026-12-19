@@ -63,7 +63,10 @@ async function getTopCategories(idolId) {
     );
 }
 
-/** Idols who share videos with this one, then those whose videos have the same categories. */
+/**
+ * Idols who share videos with this one, then those whose videos have the same categories,
+ * completed with the ones who have most videos.
+ */
 async function getRelatedIdols(idolId) {
     return db.query(
         `WITH published AS (
@@ -78,10 +81,12 @@ async function getRelatedIdols(idolId) {
             FROM idol_category me JOIN idol_category other ON other.category_id = me.category_id
             JOIN ${CATEGORY_WEIGHTS} w ON w.category_id = me.category_id WHERE me.idol_id = ?
         )
-        SELECT i.id, i.name, i.poster, (SELECT COUNT(*) FROM published p WHERE p.idol_id = i.id) AS quantity
-        FROM points JOIN jav.idol i ON i.id = points.idol_id
+        SELECT i.id, i.name, i.poster, videos.quantity
+        FROM jav.idol i
+        JOIN (SELECT idol_id, COUNT(*) AS quantity FROM published GROUP BY idol_id) videos ON videos.idol_id = i.id
+        LEFT JOIN (SELECT idol_id, SUM(weight) AS score FROM points GROUP BY idol_id) likeness ON likeness.idol_id = i.id
         WHERE i.id <> ? AND i.name <> ?
-        GROUP BY i.id ORDER BY SUM(points.weight) DESC, i.name LIMIT ?`,
+        ORDER BY COALESCE(likeness.score, 0) DESC, videos.quantity DESC, i.name LIMIT ?`,
         [SHARED_VIDEO_WEIGHT, idolId, idolId, idolId, config.unknownIdol, RELATED_IDOLS]
     );
 }

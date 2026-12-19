@@ -1,6 +1,7 @@
 // Words that keep a video out of the automation: it gets no automatic title, categories or
 // poster until a person decides. They are in the jav.blocked_word table, so they are changed
-// there and not here (see the README). Each script reads them once, when it starts.
+// there and not here (see the README). The codes in jav.approved_video skip them: a person has
+// reviewed those videos. Each script reads both tables once, when it starts.
 const db = require('../services/db');
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -22,15 +23,18 @@ function toRegExp(kind, word) {
     : new RegExp(body, 'giu');
 }
 
+const codeKey = code => code.replace(/\s+/g, '').toUpperCase();
+
 const spans = (regExp, text) => [...text.matchAll(regExp)]
   .filter(([match]) => match)
   .map(match => ({ start: match.index, end: match.index + match[0].length }));
 
 /**
  * From the rows of the table, a function that returns the first blocked word of a video, or
- * null. An allowed word excuses the blocked ones inside it ("student" in "college student").
+ * null (always null for an approved code). An allowed word excuses the blocked ones inside it ("student" in "college student").
  */
-function createBlocker(rows) {
+function createBlocker(rows, approvedCodes = []) {
+  const approved = new Set(approvedCodes.map(codeKey).filter(Boolean));
   const words = rows
     .filter(({ word }) => word.trim())
     .map(({ kind, word, allowed }) => ({ kind, word, allowed: Boolean(allowed), regExp: toRegExp(kind, word) }));
@@ -42,7 +46,8 @@ function createBlocker(rows) {
       .some(({ start, end }) => !excused.some(span => span.start <= start && end <= span.end)));
   };
 
-  return ({ titleEn = '', titleJa = '', categories = [] }) => {
+  return ({ code = '', titleEn = '', titleJa = '', categories = [] }) => {
+    if (approved.has(codeKey(code))) return null;
     const found = words.find(word => word.kind === 'category' && !word.allowed && categories.includes(word.word.trim())) ||
       inTitle('title_en', titleEn) ||
       inTitle('title_ja', titleJa);
@@ -52,12 +57,15 @@ function createBlocker(rows) {
 
 let blocker;
 
-/** The function of createBlocker for the words in the database. */
+/** The function of createBlocker for the words and approved codes in the database. */
 function loadBlocker() {
-  blocker ??= db.query('SELECT kind, word, allowed FROM jav.blocked_word ORDER BY id').then(rows => {
+  blocker ??= Promise.all([
+    db.query('SELECT kind, word, allowed FROM jav.blocked_word ORDER BY id'),
+    db.query('SELECT code FROM jav.approved_video')
+  ]).then(([rows, approved]) => {
     // Without words everything would go through: something is wrong, better to stop.
     if (!rows.some(row => !row.allowed)) throw new Error('jav.blocked_word has no blocked words: apply database/schema.sql');
-    return createBlocker(rows);
+    return createBlocker(rows, approved.map(({ code }) => code));
   });
   return blocker;
 }

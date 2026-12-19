@@ -157,7 +157,7 @@ async function getMetadata(code) {
     categories: [...new Set(labels.flatMap(label => CATEGORIES[label] || []))],
     covers: coverUrls(video),
     largeCovers: largeCoverUrls(video),
-    blockedBy: blockedWord({ titleEn: title, titleJa, categories: labels })
+    blockedBy: blockedWord({ code, titleEn: title, titleJa, categories: labels })
   };
 }
 
