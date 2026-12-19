@@ -1,16 +1,20 @@
 // Makes the portrait of the idols that have no `poster` from the cover of one of their videos,
 // uploads it to Bunny Storage and saves its CDN URL:
-// Mikami Yua -> https://jav4free-images.b-cdn.net/idols/mikami-yua.jpg
+// Mikami Yua -> https://jav4free-images.b-cdn.net/idols/mikami-yua-1a2b3c4d.jpg
 //   npm run idol:posters                            -> every idol without poster
 //   npm run idol:posters -- --dry-run               -> only show which cover it would use
 //   npm run idol:posters -- --dry-run "Mikami Yua"  -> only these idols
+//   npm run idol:posters -- --replace "Mikami Yua"  -> make it again although she has one
 //   ... --out=<folder>                              -> also save the portraits there
 //
-// The portrait is only the face and neck, 200x400 like the other idol images. It uses videos
-// where she is the only idol (with others there is no telling who is who), Solowork first, and
-// covers with one clear face. pm2 runs it every 6 hours. It never changes a poster already set,
-// and a file already in the storage with that name is used as it is.
+// The portrait shows the head and shoulders, with the 3:4 shape of the idol cards, cut from the
+// 2184px cover. It uses videos where she is the only idol (with others there is no telling who
+// is who), Solowork first, and covers with one clear face. pm2 runs it every 6 hours. Without
+// --replace it never changes a poster already set. A file uploaded by hand to the storage as
+// mikami-yua.jpg is used as it is; the ones made here end in a hash of the image, because the
+// CDN and the browsers keep serving the old image of a name for days.
 // Needs the same BUNNY_STORAGE_* settings as jav-posters.js (--dry-run works without them).
+const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -19,26 +23,28 @@ const db = require('../services/db');
 const { bunnyJson } = require('./bunny');
 const { detectFaces } = require('./faces');
 const { UNKNOWN_IDOL } = require('./jav-metadata');
-const { storageFolder, upload, checkOnCdn } = require('./jav-posters');
+const { getMetadata } = require('./r18');
+const { storageFolder, downloadCover, upload, checkOnCdn } = require('./jav-posters');
 const { createLog } = require('./sync-log');
 
-const WIDTH = 200;
-const HEIGHT = 400;
+const WIDTH = 450;
+const HEIGHT = 600;
 // The front is the right side of a full cover (back, spine and front).
 const FRONT = 0.475;
 // In face heights: the portrait, and what it leaves above the face.
-const PORTRAIT_HEIGHT = 1.9;
-const ABOVE_FACE = 0.45;
-const MIN_FACE = 55; // pixels: a smaller one would be too blurry
+const PORTRAIT_HEIGHT = 1.85;
+const ABOVE_FACE = 0.5;
+const MIN_CROP = 300; // pixels of the cover that the portrait is high: with fewer it is blurry
+const DETECT_HEIGHT = 540; // faces are looked for in a copy of this size
 const MAX_TILT = 25; // degrees
 const DOMINANT = 1.5; // times higher than any other face
 const MIN_SCORE = 0.8; // below it, a body has been taken for a face
 // Covers checked by a person that do not give a suitable portrait.
 const SKIP_COVERS = new Set(['EBWH-397']);
 
-const MISSING = `
-  SELECT i.id, i.name FROM jav.idol i
-  WHERE (i.poster IS NULL OR i.poster = '') AND i.name <> ?
+const IDOLS = `
+  SELECT i.id, i.name, i.poster FROM jav.idol i
+  WHERE i.name <> ?
   ORDER BY i.id`;
 
 const COVERS = `
@@ -49,21 +55,25 @@ const COVERS = `
   ORDER BY EXISTS (SELECT 1 FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id
     WHERE jc.jav_id = j.id AND c.name = 'Solowork') DESC, j.release_date DESC, j.id DESC`;
 
-const fileName = name => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.jpg`;
+const baseName = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** The portrait in a cover, as { image, size, score } (`size`: height of the face; `score`: how sure), or null. */
 async function portraitFrom(cover) {
   const { width, height } = await sharp(cover).metadata();
   const frontWidth = width > height ? Math.round(width * FRONT) : width;
   const front = await sharp(cover).extract({ left: width - frontWidth, top: 0, width: frontWidth, height }).png().toBuffer();
+  const scale = Math.max(height / DETECT_HEIGHT, 1);
+  const small = await sharp(front).resize({ height: Math.round(height / scale) }).png().toBuffer();
 
-  const [face, second] = (await detectFaces(front)).sort((a, b) => b.height - a.height);
-  if (!face || face.score < MIN_SCORE || face.height < MIN_FACE || Math.abs(face.tilt) > MAX_TILT) return null;
-  if (second && face.height < second.height * DOMINANT) return null;
+  const [found, second] = (await detectFaces(small)).sort((a, b) => b.height - a.height);
+  if (!found || found.score < MIN_SCORE || Math.abs(found.tilt) > MAX_TILT) return null;
+  if (second && found.height < second.height * DOMINANT) return null;
+  const face = { score: found.score, x: found.x * scale, y: found.y * scale, width: found.width * scale, height: found.height * scale };
 
-  const cropHeight = Math.min(Math.round(face.height * PORTRAIT_HEIGHT), height);
+  // A face that fills the cover leaves less room around it, never a different shape.
+  const cropHeight = Math.round(Math.min(face.height * PORTRAIT_HEIGHT, height, frontWidth * HEIGHT / WIDTH));
   const cropWidth = Math.round(cropHeight * WIDTH / HEIGHT);
-  if (cropWidth > frontWidth) return null;
+  if (cropHeight < MIN_CROP || cropHeight < face.height * 1.3) return null;
   const within = (value, max) => Math.round(Math.min(Math.max(value, 0), max));
   const image = await sharp(front)
     .extract({
@@ -85,18 +95,27 @@ async function download(url) {
   return Buffer.from(await res.arrayBuffer());
 }
 
+/** The cover of a video in the best size there is: the 2184px one, or its poster. */
+async function coverOf({ code, poster }) {
+  const data = await getMetadata(code);
+  const large = data && await downloadCover(data.largeCovers);
+  return large ? large.image : download(poster);
+}
+
 /** The first cover with a usable face, as { code, image }, or null. */
 async function findPortrait(covers) {
   for (const { code, poster } of covers) {
     if (SKIP_COVERS.has(code)) continue;
-    const cover = await download(poster);
+    const cover = await coverOf({ code, poster });
     const portrait = cover && await portraitFrom(cover);
     if (portrait) return { code, ...portrait };
   }
   return null;
 }
 
-async function fillIdolPosters({ names, dryRun = false, out } = {}) {
+/** Adds the missing portraits; with `replace`, makes again those of the idols in `names`. */
+async function fillIdolPosters({ names, dryRun = false, replace = false, out } = {}) {
+  if (replace && !names) throw new Error('--replace needs the names of the idols');
   const log = createLog('idol-posters', { write: !dryRun });
   let idols;
   let updated = 0;
@@ -104,16 +123,17 @@ async function fillIdolPosters({ names, dryRun = false, out } = {}) {
     const storage = storageFolder('idols');
     if (!storage && !dryRun) throw new Error('Set BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD in .env');
     const only = names && new Set(names.map(name => name.toLowerCase()));
-    idols = (await db.query(MISSING, [UNKNOWN_IDOL])).filter(({ name }) => !only || only.has(name.toLowerCase()));
+    idols = (await db.query(IDOLS, [UNKNOWN_IDOL]))
+      .filter(({ name, poster }) => (replace || !poster) && (!only || only.has(name.toLowerCase())));
     const stored = new Set(storage && idols.length
       ? (await bunnyJson(storage.url, storage.password)).map(file => file.ObjectName)
       : []);
 
-    for (const { id, name } of idols) {
+    for (const { id, name, poster: oldPoster } of idols) {
       const key = name.slice(0, 50); // sync_log.code
-      const file = fileName(name);
+      let file = `${baseName(name)}.jpg`;
       let source = 'the file already in the storage';
-      if (!stored.has(file)) {
+      if (replace || !stored.has(file)) {
         const covers = await db.query(COVERS, [id]);
         if (!covers.length) {
           await log.warn(key, 'has no cover where she is the only idol: add the poster by hand');
@@ -125,13 +145,15 @@ async function fillIdolPosters({ names, dryRun = false, out } = {}) {
           continue;
         }
         source = portrait.code;
+        file = `${baseName(name)}-${createHash('sha256').update(portrait.image).digest('hex').slice(0, 8)}.jpg`;
         if (out) fs.writeFileSync(path.join(out, file), portrait.image);
         if (!dryRun) await upload(storage, file, portrait.image);
       }
       const poster = config.idolPosterBaseUrl + file;
       if (!dryRun) {
         await checkOnCdn(poster);
-        await db.query(`UPDATE jav.idol SET poster = ? WHERE id = ? AND (poster IS NULL OR poster = '')`, [poster, id]);
+        // Unless someone has changed it meanwhile.
+        await db.query('UPDATE jav.idol SET poster = ? WHERE id = ? AND poster <=> ?', [poster, id, oldPoster]);
       }
       updated++;
       await log.info(key, `${dryRun ? 'would set' : 'set'} the poster ${file} from ${source}`);
@@ -141,7 +163,7 @@ async function fillIdolPosters({ names, dryRun = false, out } = {}) {
     await log.error(err);
     throw err;
   }
-  console.log(`${new Date().toISOString()} idol posters: ${idols.length} missing, ${updated} ${dryRun ? 'to add' : 'added'}`);
+  console.log(`${new Date().toISOString()} idol posters: ${idols.length} ${replace ? 'to replace' : 'missing'}, ${updated} ${dryRun ? 'to add' : 'added'}`);
 }
 
 module.exports = { fillIdolPosters, portraitFrom };
@@ -150,7 +172,7 @@ if (require.main === module) {
   const args = process.argv.slice(2);
   const names = args.filter(arg => !arg.startsWith('--'));
   const out = args.find(arg => arg.startsWith('--out='))?.slice('--out='.length);
-  fillIdolPosters({ names: names.length ? names : undefined, dryRun: args.includes('--dry-run'), out })
+  fillIdolPosters({ names: names.length ? names : undefined, dryRun: args.includes('--dry-run'), replace: args.includes('--replace'), out })
     .catch(err => {
       console.error(err.message);
       process.exitCode = 1;

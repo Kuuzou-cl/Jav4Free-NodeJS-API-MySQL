@@ -63,11 +63,12 @@ for each new video and every 6 hours (`pm2 logs "Jav4Free Posters"`), and needs
 `/opt/jav4free/.env`. It never changes a poster already set, and a file already in the storage
 with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The same videos left for manual review get no poster.
 
-`npm run idol:posters` makes the portrait (face and neck, 200x400) of the idols without
+`npm run idol:posters` makes the portrait (head and shoulders, 450x600) of the idols without
 `poster`, from the cover of a video where she is the only idol, `Solowork` first. It uploads it as
-`idols/mikami-yua.jpg` and runs every 6 hours (`pm2 logs "Jav4Free Idol posters"`), with the same
+`idols/mikami-yua-<hash>.jpg` and runs every 6 hours (`pm2 logs "Jav4Free Idol posters"`), with the same
 storage settings. A cover without one clear face is skipped; if none works, or she only has videos
-with other idols, the log asks for a person. A poster already set is never changed.
+with other idols, the log asks for a person. A poster already set is never changed,
+unless you ask for it: `npm run idol:posters -- --replace "Mikami Yua"`.
 
 These scripts also write to the `jav.sync_log` table. What still needs a person:
 

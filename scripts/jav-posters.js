@@ -135,7 +135,7 @@ async function fillPosters({ codes, dryRun = false } = {}) {
   console.log(`${new Date().toISOString()} posters: ${rows.length} missing, ${updated} ${dryRun ? 'to add' : 'added'}`);
 }
 
-module.exports = { fillPosters, storageFolder, upload, checkOnCdn };
+module.exports = { fillPosters, downloadCover, storageFolder, upload, checkOnCdn };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
