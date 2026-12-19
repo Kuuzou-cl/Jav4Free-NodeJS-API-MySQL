@@ -38,7 +38,7 @@ const CATEGORIES = {
 const REVIEW_CATEGORIES = new Set([
   '女子校生', 'セーラー服', '学生服', '学園もの', '競泳・スクール水着', '体操着・ブルマ', 'その他学生', 'ショタ', 'ミニ系', 'ロリ系'
 ]);
-const REVIEW_EN = /\b(school\w*|student|pupil|freshman|j-?kei|jk|teen\w*|under-?age\w*|minor|loli\w*|shota\w*|niece|nephew|child\w*|kids?|(little|young|small) (girl|boy|sister|brother)s?|1[0-7][- ]years?[- ]old)\b/i;
+//const REVIEW_EN = /\b(school\w*|student|pupil|freshman|j-?kei|jk|teen\w*|under-?age\w*|minor|loli\w*|shota\w*|niece|nephew|child\w*|kids?|(little|young|small) (girl|boy|sister|brother)s?|1[0-7][- ]years?[- ]old)\b/i;
 const REVIEW_JA = /女子.?[校高●○〇]|[●○〇]生|女子中|学生|生徒|教え子|制服美少女|スク水|J[KC系]|ロリ|ショタ|姪|幼い|少女(?!漫画)/;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -154,7 +154,7 @@ async function getMetadata(code) {
   const title = (video.title_en || '').trim();
   const titleJa = (video.title_ja || '').trim();
   const needsReview = labels.some(label => REVIEW_CATEGORIES.has(label)) ||
-    REVIEW_EN.test(title.replace(/college student|university student/gi, '')) ||
+    //REVIEW_EN.test(title.replace(/college student|university student/gi, '')) ||
     REVIEW_JA.test(titleJa.replace(/女子大生|大学生|学生寮|美少女/g, ''));
   return {
     contentId: video.content_id,
