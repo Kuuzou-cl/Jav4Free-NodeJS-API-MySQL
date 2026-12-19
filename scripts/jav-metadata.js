@@ -43,7 +43,8 @@ const compact = name => name.toLowerCase().replace(/[^a-z]/g, '');
 async function resolveIdols(code, idols, known, log) {
   const names = [];
   for (const idol of idols) {
-    const name = known.get(idol.key) || idol.name;
+    // She may already be in jav.idol under one of her other names.
+    const name = [idol.key, ...idol.aliases].map(key => known.get(key)).find(Boolean) || idol.name;
     if (!name) {
       await log.warn(code, `create the idol "${idol.key}" in jav.idol as "Surname Given" and she will be linked`);
       return null;

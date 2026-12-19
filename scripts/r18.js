@@ -77,12 +77,33 @@ const capitalize = word => word.charAt(0).toUpperCase() + word.slice(1);
 const looseVowels = text => compact(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
   .replace(/ou|oo/g, 'o').replace(/uu/g, 'u');
 
+// "Himari Kinoshita (Himari Hanazawa)": the name, and her other names in brackets.
+const BRACKETS = /[(（]([^()（）]*)[)）]/g;
+const withoutAliases = text => (text || '').replace(BRACKETS, '').trim();
+const aliasesIn = text => [...(text || '').matchAll(BRACKETS)].flatMap(([, names]) => names.split(/[、,，/／]/));
+
+/** The actress as mainName() gives her, with `aliases`: the keys of her other names. */
+function idolFrom(actress) {
+  const aliases = [
+    ...aliasesIn(actress.name_kana).map(name => toRomaji(toHiragana(name.replace(/\s+/g, '')))),
+    ...aliasesIn(actress.name_romaji).map(compact)
+  ];
+  return {
+    ...mainName({
+      name_kana: withoutAliases(actress.name_kana),
+      name_kanji: withoutAliases(actress.name_kanji),
+      name_romaji: withoutAliases(actress.name_romaji)
+    }),
+    aliases: [...new Set(aliases.filter(Boolean))]
+  };
+}
+
 /**
  * An actress as { key, name }: `key` is the romaji without spaces, used to find her in
  * jav.idol; `name` is "Surname Given", or null when the source does not say where the
  * surname ends.
  */
-function idolFrom(actress) {
+function mainName(actress) {
   const kana = toHiragana((actress.name_kana || '').replace(/\s+/g, ''));
   const key = kana && toRomaji(kana);
   if (!key) return { key: compact(actress.name_romaji || ''), name: null };
