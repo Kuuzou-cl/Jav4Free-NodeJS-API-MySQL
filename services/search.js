@@ -1,49 +1,67 @@
 const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
+const { buildIndex, searchIndex } = require('./search-rank');
 
-// `j.*` and not `*`: the id of the joined category or idol would replace the id of the video.
-const BY_CODE = 'SELECT j.* FROM jav.jav j WHERE j.hide = 0 AND j.code LIKE ?';
-const BY_TITLE = 'SELECT j.* FROM jav.jav j WHERE j.hide = 0 AND j.title LIKE ?';
-const BY_CATEGORY = `SELECT j.* FROM jav.jav j JOIN jav.jav_category jc ON j.id = jc.jav_id
-    JOIN jav.category c ON c.id = jc.category_id WHERE j.hide = 0 AND c.name LIKE ?`;
+// Each process keeps the published catalogue in memory, so a change takes up to this long
+// to be found. A video hidden meanwhile is never returned: its row is read again, and if it
+// is gone the index is too.
+const INDEX_TTL = 60 * 1000;
 
-// "Mikami Yua" is found by the start of any of her names, in any order.
-const IDOL_WORD = "CONCAT(' ', i.name) LIKE ?";
-const byIdol = words => `SELECT DISTINCT j.* FROM jav.jav j JOIN jav.jav_idol ji ON j.id = ji.jav_id
-    JOIN jav.idol i ON i.id = ji.idol_id WHERE j.hide = 0 AND ${words.map(() => IDOL_WORD).join(' AND ')}`;
+let cached = { index: null, expires: 0 };
 
-const escapeLike = text => text.replace(/[\\%_]/g, '\\$&');
+async function loadIndex() {
+    const [videos, idols, categories] = await Promise.all([
+        db.query('SELECT id, code, title, release_date FROM jav.jav WHERE hide = 0'),
+        db.query('SELECT ji.jav_id, i.id, i.name FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id'),
+        db.query('SELECT jc.jav_id, c.id, c.name FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id')
+    ]);
+    return buildIndex(videos, idols, categories);
+}
+
+/** The index, as a promise shared by the searches that arrive while it loads. */
+function getIndex() {
+    if (!cached.index || Date.now() > cached.expires) {
+        const index = loadIndex();
+        cached = { index, expires: Date.now() + INDEX_TTL };
+        index.catch(() => {
+            if (cached.index === index) cached = { index: null, expires: 0 };
+        });
+    }
+    return cached.index;
+}
 
 /**
- * Videos that match any of the words, in this order: those of an idol whose name has all of
- * them, then by code, title, category and idol.
+ * Videos that match every word in their code, idols, categories or title, the best first (see
+ * search-rank.js), with the idols and categories that the search names.
  */
-async function getSearch(keyword = '', page = 1) {
-    const words = String(keyword).split(/\s+/).filter(Boolean).map(escapeLike);
-    const searches = [];
-    if (words.length) {
-        searches.push([byIdol(words), words.map(word => `% ${word}%`)]);
-        searches.push(...words.map(word => [BY_CODE, [`%${word}%`]]));
-        searches.push(...words.map(word => [BY_TITLE, [`%${word}%`]]));
-        searches.push(...words.map(word => [BY_CATEGORY, [word]]));
-        searches.push(...words.map(word => [byIdol([word]), [`% ${word}%`]]));
-    }
+async function getSearch(keyword = '', page = 1, retry = true) {
+    const { videos, idols, categories, partial, corrected } = searchIndex(await getIndex(), keyword);
 
-    const found = new Map();
-    for (const [sql, params] of searches) {
-        for (const row of await db.query(sql, params)) {
-            if (!found.has(row.id)) found.set(row.id, row);
-        }
-    }
-    const rows = [...found.values()];
-
-    const pagesData = helper.getCountPages(page, config.listPerPageScenes, rows.length);
     const offset = helper.getOffset(page, config.listPerPageScenes);
+    const shown = videos.slice(offset, offset + config.listPerPageScenes);
+    const rows = shown.length
+        ? await db.query('SELECT * FROM jav.jav WHERE hide = 0 AND id IN (?)', [shown.map(video => video.id)])
+        : [];
+    if (rows.length < shown.length && retry) {
+        cached = { index: null, expires: 0 };
+        return getSearch(keyword, page, false);
+    }
+    const byId = new Map(rows.map(row => [row.id, row]));
+
+    const pagesData = helper.getCountPages(page, config.listPerPageScenes, videos.length);
 
     return {
         Response:{
-            Javs: rows.slice(offset, offset + config.listPerPageScenes),
+            Javs: shown.filter(({ id }) => byId.has(id)).map(video => ({
+                ...byId.get(video.id),
+                idols: video.idols.map(({ id, name }) => ({ id, name }))
+            })),
+            Idols: idols,
+            Categories: categories,
+            total: videos.length,
+            partial,
+            corrected,
             page: page,
             nextPage: pagesData.nextPage,
             lastPage: pagesData.lastPage
