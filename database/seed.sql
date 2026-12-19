@@ -28,7 +28,7 @@ INSERT IGNORE INTO jav (id, code, title, release_date, video, poster, hide) VALU
 INSERT IGNORE INTO jav_category (jav_id, category_id) VALUES
   (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 1), (4, 6), (4, 2), (5, 1), (5, 4), (6, 3);
 
--- A few views in the current week so the weekly top has data.
+-- A few views today so the weekly top has data.
 INSERT INTO jav_view (jav_id, creation)
 SELECT v.jav_id, NOW()
 FROM (SELECT 1 AS jav_id UNION ALL SELECT 1 UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 2 UNION ALL SELECT 3) v

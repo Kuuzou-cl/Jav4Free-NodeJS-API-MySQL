@@ -42,6 +42,16 @@ router.get('/getrelated', async function(req, res, next) {
   }
 });
 
+/* GET what the website's sitemap lists */
+router.get('/getsitemap', async function(req, res, next) {
+  try {
+    res.json(await javs.getSitemap());
+  } catch (err) {
+    console.error(`Error while getting the sitemap `, err.message);
+    next(err);
+  }
+});
+
 /* GET Javs by order and page*/
 router.get('/getjavbypage', async function(req, res, next) {
   try {

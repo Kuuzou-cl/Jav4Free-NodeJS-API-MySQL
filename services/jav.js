@@ -120,6 +120,27 @@ async function getRelatedJavs(code = '', limit = 8) {
     };
 }
 
+/** Everything that has a page of its own, for the website's sitemap. */
+async function getSitemap() {
+    const published = (table, column) => db.query(
+        `SELECT x.name FROM jav.${table} x WHERE EXISTS (
+            SELECT 1 FROM jav.jav_${table} r JOIN jav.jav j ON j.id = r.jav_id AND j.hide = 0 WHERE r.${column} = x.id
+        ) ORDER BY x.name`
+    );
+    const [javs, idols, categories] = await Promise.all([
+        db.query('SELECT code FROM jav.jav WHERE hide = 0 ORDER BY id DESC'),
+        published('idol', 'idol_id'),
+        published('category', 'category_id')
+    ]);
+    return {
+        Response: {
+            Javs: javs.map(({ code }) => code),
+            Idols: idols.map(({ name }) => name),
+            Categories: categories.map(({ name }) => name)
+        }
+    };
+}
+
 async function getJavByPage(page = 1, order = 'release_date', order2 = 'desc') {
     const offset = helper.getOffset(page, config.listPerPageJavs);
 
@@ -180,16 +201,17 @@ async function getHistoryJav(history = [], page = 1) {
     }
 }
 
+/** The most watched videos of the last 7 days. */
 async function getJavByViews(page = 1) {
     const offset = helper.getOffset(page, config.listPerPageJavs);
 
     const rows = await db.query(
-        `SELECT j.*, count(jv.jav_id) as views FROM jav.jav j join jav_view jv on j.id = jv.jav_id WHERE j.hide = 0 and YEARWEEK(jv.creation , 1) = YEARWEEK(CURDATE(), 1) group by jv.jav_id order by views desc LIMIT ?,?`,
+        `SELECT j.*, count(jv.jav_id) as views FROM jav.jav j join jav_view jv on j.id = jv.jav_id WHERE j.hide = 0 and jv.creation >= NOW() - INTERVAL 7 DAY group by jv.jav_id order by views desc, j.id desc LIMIT ?,?`,
         [offset, config.listPerPageJavs]
     );
 
     const [{ total }] = await db.query(
-        `SELECT COUNT(DISTINCT jv.jav_id) AS total FROM jav.jav j join jav_view jv on j.id = jv.jav_id WHERE j.hide = 0 and YEARWEEK(jv.creation , 1) = YEARWEEK(CURDATE(), 1)`
+        `SELECT COUNT(DISTINCT jv.jav_id) AS total FROM jav.jav j join jav_view jv on j.id = jv.jav_id WHERE j.hide = 0 and jv.creation >= NOW() - INTERVAL 7 DAY`
     );
 
     const pagesData = helper.getCountPages(page, config.listPerPageJavs, total);
@@ -260,6 +282,7 @@ module.exports = {
     getJavByCode,
     getJavByRand,
     getRelatedJavs,
+    getSitemap,
     getJavByPage,
     getJavByViews,
     getAllJavByPage,
