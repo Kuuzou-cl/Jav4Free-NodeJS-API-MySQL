@@ -97,6 +97,13 @@ INSERT INTO jav.approved_video (code) VALUES ('ABC-123');
 A change counts from the next run; titles already saved stay as they are. If the table is empty
 the scripts stop with an error, and the next deploy fills it in again with the initial words.
 
+The videos that still miss something, with what and why, are in the `jav.incomplete_video` view. It is
+always up to date, and a video leaves it once it is complete:
+
+```sql
+SELECT * FROM jav.incomplete_video ORDER BY status, code;
+```
+
 These scripts also write to the `jav.sync_log` table. What still needs a person:
 
 ```sql

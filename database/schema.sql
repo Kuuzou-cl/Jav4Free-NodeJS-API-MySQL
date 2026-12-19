@@ -151,3 +151,36 @@ CREATE TABLE IF NOT EXISTS approved_video (
   created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (code)
 ) ENGINE=InnoDB;
+
+-- The videos that still miss something, what and why, to follow them up. It is a view: always up
+-- to date. `reason` and `last_check` come from the open warnings of the scheduled scripts.
+CREATE OR REPLACE VIEW incomplete_video AS
+SELECT v.code, v.status, v.missing,
+  COALESCE(w.reason, IF(v.missing = 'idol', 'r18.dev does not name the idol', 'waiting for r18.dev')) AS reason,
+  w.since, w.last_check
+FROM (
+  SELECT j.code, IF(j.hide, 'hidden', 'published') AS status,
+    CONCAT_WS(', ',
+      IF(COALESCE(j.title, '') = '', 'title', NULL),
+      IF(j.release_date IS NULL, 'release date', NULL),
+      IF(EXISTS (SELECT 1 FROM jav_idol ji JOIN idol i ON i.id = ji.idol_id
+        WHERE ji.jav_id = j.id AND i.name <> 'Unknown/Amateur'), NULL, 'idol'),
+      IF(EXISTS (SELECT 1 FROM jav_category jc WHERE jc.jav_id = j.id), NULL, 'categories'),
+      IF(COALESCE(j.poster, '') = '', 'poster', NULL)
+    ) AS missing
+  FROM jav j
+) v
+LEFT JOIN (
+  SELECT code,
+    GROUP_CONCAT(DISTINCT CASE
+      WHEN message LIKE '%: blocked word %' THEN CONCAT('blocked word ', SUBSTRING_INDEX(message, ': blocked word ', -1))
+      WHEN message LIKE 'not found in r18.dev%' THEN 'not in r18.dev'
+      WHEN message LIKE 'create the idol %' THEN SUBSTRING_INDEX(message, ' and she will', 1)
+      ELSE message
+    END ORDER BY id SEPARATOR '; ') AS reason,
+    MIN(created_at) AS since, MAX(updated_at) AS last_check
+  FROM sync_log
+  WHERE source IN ('metadata', 'posters') AND level = 'warning' AND resolved_at IS NULL AND code <> ''
+  GROUP BY code
+) w ON w.code = v.code
+WHERE v.missing <> '';
