@@ -39,6 +39,14 @@ database.
 
 ## New videos (Bunny Stream)
 
+`npm run bunny:upload -- "E:\J4F\Pending"` uploads the videos of a local folder and its
+subfolders to Bunny. Add `--dry-run` to only list them. Videos uTorrent is still downloading are
+left out, with their percentage: it creates them with their final name and size, so the script asks
+uTorrent's own record and checks that all the bytes are on the disk (`scripts/downloads.js`).
+When the uploads end it looks again, and uploads the ones that finished in the meantime. The
+title is the code without the version marks (`gg5.co@MIAA-937-C_GG5.mp4` -> `MIAA-937`). An
+interrupted upload resumes when the command is run again.
+
 `npm run bunny:sync` creates the missing `jav` rows for the videos Bunny has finished
 processing. The video title is the `code`. On the VPS pm2 runs it every 10 minutes
 (`pm2 logs "Jav4Free Bunny sync"`); it needs `BUNNY_STREAM_LIBRARY_ID` and

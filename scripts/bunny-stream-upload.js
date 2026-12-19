@@ -1,6 +1,9 @@
-// Uploads every video in a folder to a Bunny Stream library using resumable (TUS) uploads.
+// Uploads every finished video in a folder to a Bunny Stream library using resumable (TUS) uploads.
 //   npm run bunny:upload -- "E:\J4F\Pending"
 //   npm run bunny:upload -- "E:\J4F\Pending" --dry-run   -> only lists what would be uploaded
+//
+// Videos still being downloaded are left out, with the reason (see downloads.js). When the
+// uploads end it looks again, and uploads the ones that finished in the meantime.
 //
 // .env:
 //   BUNNY_STREAM_LIBRARY_ID   Stream > your library > API > "Video Library ID"
@@ -8,7 +11,8 @@
 //   (or BUNNY_API_KEY, the account key from Account > API: used to look up the library key,
 //    and to list your libraries when BUNNY_STREAM_LIBRARY_ID is missing)
 //
-// The video title is the code taken from the file name ("4k688.com@DVAJ-765.mp4" -> "DVAJ-765").
+// The video title is the code taken from the file name ("4k688.com@DVAJ-765.mp4" -> "DVAJ-765",
+// "gg5.co@MIAA-937-C_GG5.mp4" -> "MIAA-937").
 // Progress is saved in <folder>/bunny-upload-state.json: run the command again after an
 // interruption and it resumes each video where it stopped. Videos already uploaded are skipped,
 // and so are titles that already exist in the library. Nothing is moved or deleted.
@@ -18,7 +22,8 @@ const crypto = require('crypto');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
-const { VIDEO_EXTENSIONS, STREAM_API, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
+const { VIDEO_EXTENSIONS, STREAM_API, CODE, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
+const { torrentProgress, unfinishedReason } = require('./downloads');
 
 const TUS_ENDPOINT = `${STREAM_API}/tusupload`;
 const CHUNK_SIZE = 64 * 1024 * 1024;
@@ -44,7 +49,9 @@ function formatBytes(bytes) {
 }
 
 function loadState(file) {
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  // Old entries can have the whole name as the key ("CJOD-393-C_GG5").
+  return Object.fromEntries(Object.entries(saved).map(([title, entry]) => [codeFromName(title), entry]));
 }
 
 function saveState(file, state) {
@@ -143,6 +150,73 @@ async function uploadFile(creds, entry, file, size, onProgress) {
   }
 }
 
+/** Videos of the folder not uploaded yet: the ones ready, and the others with the reason. */
+function scan(folder, state) {
+  const progress = torrentProgress();
+  const ready = [];
+  const waiting = [];
+  const titles = new Set();
+  const files = findVideos(folder);
+  for (const file of files) {
+    const title = codeFromName(file);
+    if (state[title]?.done) {
+      continue;
+    }
+    const reason = unfinishedReason(file, progress) || (titles.has(title) ? 'another file has the same code' : null);
+    if (reason) {
+      waiting.push({ title, file, reason });
+    } else {
+      titles.add(title);
+      ready.push({ title, file, size: fs.statSync(file).size });
+    }
+  }
+  return { total: files.length, ready, waiting };
+}
+
+function printWaiting(waiting) {
+  if (waiting.length) {
+    console.log(`Not ready, left for another run (${waiting.length}):`);
+    waiting.forEach(({ title, reason }) => console.log(`  ${title}\t${reason}`));
+  }
+}
+
+/** Uploads one video. Returns false if it was already in the library. */
+async function uploadVideo(creds, { title, file, size }, state, save, label) {
+  let entry = state[title];
+  if (!entry) {
+    const existing = await findExistingByTitle(creds, title);
+    if (existing && existing.status !== 0 && existing.status !== 6) {
+      console.log(`${label}: already in the library (${existing.guid}), skipped.`);
+      state[title] = { videoId: existing.guid, file, done: true };
+      save();
+      return false;
+    }
+    const video = existing || await bunnyJson(`${STREAM_API}/library/${creds.libraryId}/videos`, creds.apiKey, {
+      method: 'POST',
+      body: JSON.stringify({ title })
+    });
+    entry = state[title] = { videoId: video.guid, file };
+    save();
+  }
+  if (!entry.uploadUrl || (await getRemoteOffset(creds, entry.videoId, entry.uploadUrl)) === null) {
+    entry.uploadUrl = await createTusUpload(creds, entry.videoId, size, title);
+    save();
+  }
+
+  const started = Date.now();
+  await uploadFile(creds, entry, file, size, offset => {
+    const seconds = (Date.now() - started) / 1000;
+    const pct = ((offset / size) * 100).toFixed(1);
+    process.stdout.write(`\r${label}: ${pct}% of ${formatBytes(size)}  ${(offset / 1024 ** 2 / seconds).toFixed(1)} MB/s   `);
+  });
+  entry.done = true;
+  entry.uploadedAt = new Date().toISOString();
+  delete entry.uploadUrl;
+  save();
+  console.log(`\n${label}: uploaded, video id ${entry.videoId}`);
+  return true;
+}
+
 async function run() {
   const folder = process.argv[2];
   const dryRun = process.argv.includes('--dry-run');
@@ -150,65 +224,50 @@ async function run() {
     throw new Error('Usage: npm run bunny:upload -- <folder with videos> [--dry-run]');
   }
 
-  const files = findVideos(folder);
   const stateFile = path.join(folder, 'bunny-upload-state.json');
   const state = loadState(stateFile);
-  const pending = files.filter(file => !state[codeFromName(file)]?.done);
-  const totalBytes = pending.reduce((sum, file) => sum + fs.statSync(file).size, 0);
-  console.log(`${files.length} videos found, ${pending.length} to upload (${formatBytes(totalBytes)}).`);
+  const save = () => saveState(stateFile, state);
 
-  if (dryRun) {
-    pending.forEach(file => console.log(`  ${codeFromName(file)}\t${formatBytes(fs.statSync(file).size)}\t${file}`));
+  let { total, ready, waiting } = scan(folder, state);
+  const totalBytes = ready.reduce((sum, video) => sum + video.size, 0);
+  console.log(`${total} videos found, ${ready.length} to upload (${formatBytes(totalBytes)}).`);
+  ready.forEach(({ title, size, file }) => {
+    console.log(`  ${title}\t${formatBytes(size)}\t${file}`);
+    if (!CODE.test(title)) {
+      console.warn('    WARNING: the name is not a code, so the site will not add this video. Rename the file.');
+    }
+  });
+  printWaiting(waiting);
+  if (dryRun || !ready.length) {
     return;
   }
 
   const creds = await resolveCredentials();
   const failed = [];
+  let uploaded = 0;
 
-  for (const [index, file] of pending.entries()) {
-    const title = codeFromName(file);
-    const size = fs.statSync(file).size;
-    const label = `[${index + 1}/${pending.length}] ${title}`;
-    try {
-      let entry = state[title];
-      if (!entry) {
-        const existing = await findExistingByTitle(creds, title);
-        if (existing && existing.status !== 0 && existing.status !== 6) {
-          console.log(`${label}: already in the library (${existing.guid}), skipped.`);
-          state[title] = { videoId: existing.guid, file, done: true };
-          saveState(stateFile, state);
-          continue;
+  // An upload takes long enough for other downloads to finish, so it looks again after each batch.
+  while (ready.length) {
+    for (const [index, video] of ready.entries()) {
+      const label = `[${index + 1}/${ready.length}] ${video.title}`;
+      try {
+        if (await uploadVideo(creds, video, state, save, label)) {
+          uploaded++;
         }
-        const video = existing || await bunnyJson(`${STREAM_API}/library/${creds.libraryId}/videos`, creds.apiKey, {
-          method: 'POST',
-          body: JSON.stringify({ title })
-        });
-        entry = state[title] = { videoId: video.guid, file };
-        saveState(stateFile, state);
+      } catch (err) {
+        console.error(`\n${label}: FAILED - ${err.message}`);
+        failed.push(video.title);
       }
-      if (!entry.uploadUrl || (await getRemoteOffset(creds, entry.videoId, entry.uploadUrl)) === null) {
-        entry.uploadUrl = await createTusUpload(creds, entry.videoId, size, title);
-        saveState(stateFile, state);
-      }
-
-      const started = Date.now();
-      await uploadFile(creds, entry, file, size, offset => {
-        const seconds = (Date.now() - started) / 1000;
-        const pct = ((offset / size) * 100).toFixed(1);
-        process.stdout.write(`\r${label}: ${pct}% of ${formatBytes(size)}  ${(offset / 1024 ** 2 / seconds).toFixed(1)} MB/s   `);
-      });
-      entry.done = true;
-      entry.uploadedAt = new Date().toISOString();
-      delete entry.uploadUrl;
-      saveState(stateFile, state);
-      console.log(`\n${label}: uploaded, video id ${entry.videoId}`);
-    } catch (err) {
-      console.error(`\n${label}: FAILED - ${err.message}`);
-      failed.push(title);
+    }
+    ({ ready, waiting } = scan(folder, state));
+    ready = ready.filter(video => !failed.includes(video.title));
+    if (ready.length) {
+      console.log(`\n${ready.length} more finished downloading: ${ready.map(video => video.title).join(', ')}`);
     }
   }
 
-  console.log(`\nDone. ${pending.length - failed.length} uploaded, ${failed.length} failed${failed.length ? `: ${failed.join(', ')}` : ''}.`);
+  console.log(`\nDone. ${uploaded} uploaded, ${failed.length} failed${failed.length ? `: ${failed.join(', ')}` : ''}.`);
+  printWaiting(waiting);
   console.log(`Video ids saved in ${stateFile}`);
   if (failed.length) {
     process.exitCode = 1;

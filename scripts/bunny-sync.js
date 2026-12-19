@@ -11,7 +11,7 @@
 // jav-metadata.js and jav-posters.js then fill in what they can. Set hide = 0 to publish. In existing rows only an
 // empty `video` is changed.
 const db = require('../services/db');
-const { STREAM_API, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
+const { STREAM_API, CODE, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
 const { fillMetadata } = require('./jav-metadata');
 const { fillPosters, storageFolder } = require('./jav-posters');
 const { createLog } = require('./sync-log');
@@ -21,8 +21,6 @@ const log = createLog('bunny', { write: !dryRun });
 
 const STATUS_FINISHED = 4;
 const PAGE_SIZE = 100;
-// DVAJ-765, 390JAC-246, FC2-PPV-5023461
-const CODE = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d{2,}[A-Z]?$/;
 
 async function listVideos({ libraryId, apiKey }) {
   const videos = [];
