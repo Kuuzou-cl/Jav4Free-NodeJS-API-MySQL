@@ -5,7 +5,7 @@ const config = require('../config');
 async function attachCardRelations(rows) {
     for (let index = 0; index < rows.length; index++) {
         let rows_categories = await db.query(
-            `select id, name from jav.category c join jav.jav_category jc on c.id = jc.category_id where jc.jav_id = ? ORDER BY RAND() limit 0,2`,
+            `select id, name from jav.category c join jav.jav_category jc on c.id = jc.category_id where jc.jav_id = ? ORDER BY RAND() limit 0,4`,
             [rows[index].id]
         );
         rows[index].categories = helper.emptyOrRows(rows_categories);
