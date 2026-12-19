@@ -1,0 +1,65 @@
+// Words that keep a video out of the automation: it gets no automatic title, categories or
+// poster until a person decides. They are in the jav.blocked_word table, so they are changed
+// there and not here (see the README). Each script reads them once, when it starts.
+const db = require('../services/db');
+
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * RegExp of a word of the table. `*` is any letters, `?` one character or none, and a space or
+ * a hyphen also matches the other one or nothing ("under-age": under age, underage).
+ * English matches whole words; Japanese has no spaces, so it matches anywhere.
+ */
+function toRegExp(kind, word) {
+  const body = [...word.trim()].map(char => {
+    if (char === '*') return '[\\p{L}\\p{N}_]*';
+    if (char === '?') return '.?';
+    if (char === ' ' || char === '-') return '[- ]?';
+    return escape(char);
+  }).join('');
+  return kind === 'title_en'
+    ? new RegExp(`(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`, 'giu')
+    : new RegExp(body, 'giu');
+}
+
+const spans = (regExp, text) => [...text.matchAll(regExp)]
+  .filter(([match]) => match)
+  .map(match => ({ start: match.index, end: match.index + match[0].length }));
+
+/**
+ * From the rows of the table, a function that returns the first blocked word of a video, or
+ * null. An allowed word excuses the blocked ones inside it ("student" in "college student").
+ */
+function createBlocker(rows) {
+  const words = rows
+    .filter(({ word }) => word.trim())
+    .map(({ kind, word, allowed }) => ({ kind, word, allowed: Boolean(allowed), regExp: toRegExp(kind, word) }));
+
+  const inTitle = (kind, title) => {
+    const ofKind = words.filter(word => word.kind === kind);
+    const excused = ofKind.filter(word => word.allowed).flatMap(word => spans(word.regExp, title));
+    return ofKind.find(word => !word.allowed && spans(word.regExp, title)
+      .some(({ start, end }) => !excused.some(span => span.start <= start && end <= span.end)));
+  };
+
+  return ({ titleEn = '', titleJa = '', categories = [] }) => {
+    const found = words.find(word => word.kind === 'category' && !word.allowed && categories.includes(word.word.trim())) ||
+      inTitle('title_en', titleEn) ||
+      inTitle('title_ja', titleJa);
+    return found ? found.word : null;
+  };
+}
+
+let blocker;
+
+/** The function of createBlocker for the words in the database. */
+function loadBlocker() {
+  blocker ??= db.query('SELECT kind, word, allowed FROM jav.blocked_word ORDER BY id').then(rows => {
+    // Without words everything would go through: something is wrong, better to stop.
+    if (!rows.some(row => !row.allowed)) throw new Error('jav.blocked_word has no blocked words: apply database/schema.sql');
+    return createBlocker(rows);
+  });
+  return blocker;
+}
+
+module.exports = { createBlocker, loadBlocker };

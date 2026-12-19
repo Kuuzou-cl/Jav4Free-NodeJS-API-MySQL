@@ -52,7 +52,7 @@ then the title is the Japanese one, and `npm run jav:english-titles` replaces it
 has it in English, in hidden and published videos alike. pm2 runs it once a day
 (`pm2 logs "Jav4Free English titles"`). Its log names
 what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
-and videos that present a character as a minor, which get no automatic title or categories.
+and videos with a blocked word (see below), which get no automatic title or categories.
 A video whose idol is not known is linked to `Unknown/Amateur`; the link is replaced when r18.dev
 names her, also if the video is already published.
 
@@ -69,6 +69,26 @@ with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The sa
 storage settings. A cover without one clear face is skipped; if none works, or she only has videos
 with other idols, the log asks for a person. A poster already set is never changed,
 unless you ask for it: `npm run idol:posters -- --replace "Mikami Yua"`.
+
+### Blocked words
+
+The `jav.blocked_word` table has the words that leave a video for a person: while its title or its
+categories on r18.dev have one, it gets no automatic title, categories or (if hidden) poster. They
+are the ones that present a character as a minor or a school pupil. The log says which word it was.
+
+| Column | |
+| --- | --- |
+| `kind` | Where it is looked for: `title_en` (whole words), `title_ja` (anywhere) or `category` (its whole Japanese name) |
+| `word` | Capitals do not matter. In titles `*` is any letters (`teen*`), `?` one character or none, and a space or hyphen also matches the other or nothing |
+| `allowed` | `1` for an exception: `college student` excuses the `student` inside it |
+
+```sql
+INSERT INTO jav.blocked_word (kind, word) VALUES ('title_en', 'cheerleader');
+DELETE FROM jav.blocked_word WHERE kind = 'title_en' AND word = 'cheerleader';
+```
+
+A change counts from the next run; titles already saved stay as they are. If the table is empty
+the scripts stop with an error, and the next deploy fills it in again with the initial words.
 
 These scripts also write to the `jav.sync_log` table. What still needs a person:
 

@@ -107,8 +107,8 @@ async function fillPosters({ codes, dryRun = false } = {}) {
           await log.warn(row.code, 'not found in r18.dev: add the poster by hand');
           continue;
         }
-        if (data.needsReview && row.hide) {
-          await log.warn(row.code, 'poster left for manual review');
+        if (data.blockedBy && row.hide) {
+          await log.warn(row.code, `poster left for manual review: blocked word "${data.blockedBy}"`);
           continue;
         }
         const cover = await downloadCover(data.covers);

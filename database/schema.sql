@@ -11,6 +11,8 @@ CREATE DATABASE IF NOT EXISTS jav
 
 USE jav;
 
+SET NAMES utf8mb4; -- this file has Japanese text
+
 CREATE TABLE IF NOT EXISTS category (
   id   INT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(100) NOT NULL,
@@ -91,3 +93,53 @@ CREATE TABLE IF NOT EXISTS sync_log (
   UNIQUE KEY uq_sync_log_message (source, code, message),
   KEY ix_sync_log_pending (resolved_at, level)
 ) ENGINE=InnoDB;
+
+-- Words that keep a video out of the automatic titles, categories and posters until a person
+-- decides (scripts/blocked-words.js). `kind` is where the word is looked for: the English title,
+-- the Japanese title or the Japanese name of a category (whole). `allowed` = 1 is an exception: it
+-- excuses the blocked words inside it, as "college student" does with "student".
+CREATE TABLE IF NOT EXISTS blocked_word (
+  id      INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  kind    ENUM('title_en', 'title_ja', 'category') NOT NULL,
+  word    VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  allowed TINYINT(1)   NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_blocked_word (kind, word)
+) ENGINE=InnoDB;
+
+-- The initial words, only into an empty table: later changes are made in the table and stay.
+INSERT INTO blocked_word (kind, word, allowed)
+SELECT * FROM (
+  VALUES
+    ROW('category', '女子校生', 0), ROW('category', 'セーラー服', 0), ROW('category', '学生服', 0), ROW('category', '学園もの', 0),
+    ROW('category', '競泳・スクール水着', 0), ROW('category', '体操着・ブルマ', 0), ROW('category', 'その他学生', 0), ROW('category', 'ショタ', 0),
+    ROW('category', 'ミニ系', 0), ROW('category', 'ロリ系', 0),
+    ROW('title_en', 'school*', 0), ROW('title_en', 'student', 0), ROW('title_en', 'pupil', 0),
+    ROW('title_en', 'freshman', 0), ROW('title_en', 'j-kei', 0), ROW('title_en', 'jk', 0), ROW('title_en', 'teen*', 0),
+    ROW('title_en', 'under-age*', 0), ROW('title_en', 'minor', 0), ROW('title_en', 'loli*', 0),
+    ROW('title_en', 'shota*', 0), ROW('title_en', 'niece', 0), ROW('title_en', 'nephew', 0), ROW('title_en', 'child*', 0),
+    ROW('title_en', 'kid', 0), ROW('title_en', 'kids', 0), ROW('title_en', 'little girl', 0),
+    ROW('title_en', 'little girls', 0), ROW('title_en', 'little boy', 0), ROW('title_en', 'little boys', 0),
+    ROW('title_en', 'little sister', 0), ROW('title_en', 'little sisters', 0), ROW('title_en', 'little brother', 0),
+    ROW('title_en', 'little brothers', 0), ROW('title_en', 'young girl', 0), ROW('title_en', 'young girls', 0),
+    ROW('title_en', 'young boy', 0), ROW('title_en', 'young boys', 0), ROW('title_en', 'young sister', 0),
+    ROW('title_en', 'young sisters', 0), ROW('title_en', 'young brother', 0), ROW('title_en', 'young brothers', 0),
+    ROW('title_en', 'small girl', 0), ROW('title_en', 'small girls', 0), ROW('title_en', 'small boy', 0),
+    ROW('title_en', 'small boys', 0), ROW('title_en', 'small sister', 0), ROW('title_en', 'small sisters', 0),
+    ROW('title_en', 'small brother', 0), ROW('title_en', 'small brothers', 0), ROW('title_en', '10 year old', 0),
+    ROW('title_en', '10 years old', 0), ROW('title_en', '11 year old', 0), ROW('title_en', '11 years old', 0),
+    ROW('title_en', '12 year old', 0), ROW('title_en', '12 years old', 0), ROW('title_en', '13 year old', 0),
+    ROW('title_en', '13 years old', 0), ROW('title_en', '14 year old', 0), ROW('title_en', '14 years old', 0),
+    ROW('title_en', '15 year old', 0), ROW('title_en', '15 years old', 0), ROW('title_en', '16 year old', 0),
+    ROW('title_en', '16 years old', 0), ROW('title_en', '17 year old', 0), ROW('title_en', '17 years old', 0),
+    ROW('title_en', 'college student', 1), ROW('title_en', 'university student', 1),
+    ROW('title_ja', '女子?校', 0), ROW('title_ja', '女子?高', 0), ROW('title_ja', '女子?●', 0), ROW('title_ja', '女子?○', 0),
+    ROW('title_ja', '女子?〇', 0), ROW('title_ja', '●生', 0), ROW('title_ja', '○生', 0), ROW('title_ja', '〇生', 0),
+    ROW('title_ja', '女子中', 0), ROW('title_ja', '学生', 0), ROW('title_ja', '生徒', 0), ROW('title_ja', '教え子', 0),
+    ROW('title_ja', '制服美少女', 0), ROW('title_ja', 'スク水', 0), ROW('title_ja', 'JK', 0), ROW('title_ja', 'JC', 0),
+    ROW('title_ja', 'J系', 0), ROW('title_ja', 'ロリ', 0), ROW('title_ja', 'ショタ', 0), ROW('title_ja', '姪', 0),
+    ROW('title_ja', '幼い', 0), ROW('title_ja', '少女', 0),
+    ROW('title_ja', '女子大生', 1), ROW('title_ja', '大学生', 1), ROW('title_ja', '学生寮', 1), ROW('title_ja', '美少女', 1),
+    ROW('title_ja', '少女漫画', 1)
+) AS initial (kind, word, allowed)
+WHERE NOT EXISTS (SELECT 1 FROM blocked_word);

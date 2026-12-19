@@ -1,5 +1,6 @@
 // Video metadata from r18.dev (structured data under the CC0 licence), translated to the
 // names used in this database.
+const { loadBlocker } = require('./blocked-words');
 const { toHiragana, toRomaji } = require('./kana');
 
 const DETAIL = 'https://r18.dev/videos/vod/movies/detail/-';
@@ -32,14 +33,6 @@ const CATEGORIES = {
   'マッサージ・リフレ': ['Massage'], エステ: ['Massage'], 水着: ['Swimsuits'], 'ベスト・総集編': ['Compilation'],
   乱交: ['Orgy'], 手コキ: ['Handjob'], おもちゃ: ['Sex Toys'], バイブ: ['Sex Toys'], ローター: ['Sex Toys'], 電マ: ['Sex Toys']
 };
-
-// Videos that present a character as a minor or a school pupil get no automatic title or
-// categories: a person has to decide what to do with them.
-const REVIEW_CATEGORIES = new Set([
-  '女子校生', 'セーラー服', '学生服', '学園もの', '競泳・スクール水着', '体操着・ブルマ', 'その他学生', 'ショタ', 'ミニ系', 'ロリ系'
-]);
-//const REVIEW_EN = /\b(school\w*|student|pupil|freshman|j-?kei|jk|teen\w*|under-?age\w*|minor|loli\w*|shota\w*|niece|nephew|child\w*|kids?|(little|young|small) (girl|boy|sister|brother)s?|1[0-7][- ]years?[- ]old)\b/i;
-const REVIEW_JA = /女子.?[校高●○〇]|[●○〇]生|女子中|学生|生徒|教え子|制服美少女|スク水|J[KC系]|ロリ|ショタ|姪|幼い|少女(?!漫画)/;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -144,18 +137,17 @@ function largeCoverUrls({ content_id: contentId }) {
 }
 
 /**
- * { title, titleJa, releaseDate, idols, categories, covers, largeCovers, needsReview } for a code, or null if
- * unknown. `title` is the English title, often missing for some days after the release.
+ * { title, titleJa, releaseDate, idols, categories, covers, largeCovers, blockedBy } for a code, or
+ * null if unknown. `title` is the English title, often missing for some days after the release.
+ * `blockedBy` is the word of jav.blocked_word that leaves the video for a person, or null.
  */
 async function getMetadata(code) {
+  const blockedWord = await loadBlocker();
   const video = await findVideo(code);
   if (!video) return null;
   const labels = (video.categories || []).map(category => category.name_ja);
   const title = (video.title_en || '').trim();
   const titleJa = (video.title_ja || '').trim();
-  const needsReview = labels.some(label => REVIEW_CATEGORIES.has(label)) ||
-    //REVIEW_EN.test(title.replace(/college student|university student/gi, '')) ||
-    REVIEW_JA.test(titleJa.replace(/女子大生|大学生|学生寮|美少女/g, ''));
   return {
     contentId: video.content_id,
     title: title && title.length <= 500 ? title : null,
@@ -165,7 +157,7 @@ async function getMetadata(code) {
     categories: [...new Set(labels.flatMap(label => CATEGORIES[label] || []))],
     covers: coverUrls(video),
     largeCovers: largeCoverUrls(video),
-    needsReview
+    blockedBy: blockedWord({ titleEn: title, titleJa, categories: labels })
   };
 }
 

@@ -71,11 +71,11 @@ async function linkUnknown(row, { dryRun, log }) {
 }
 
 async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
-  const title = !row.title && !data.needsReview ? data.title || data.titleJa : null;
+  const title = !row.title && !data.blockedBy ? data.title || data.titleJa : null;
   const releaseDate = !row.release_date ? data.releaseDate : null;
   const idols = !row.has_idols ? (await resolveIdols(row.code, data.idols, known, log)) || [] : [];
   const current = row.categories || [];
-  const categories = (refreshCategories || !current.length) && !data.needsReview
+  const categories = (refreshCategories || !current.length) && !data.blockedBy
     ? data.categories.filter(name => !current.includes(name))
     : [];
   const unknown = !idols.length && await linkUnknown(row, { dryRun, log });
@@ -130,11 +130,11 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
         if (await linkUnknown(row, { dryRun, log })) updated++;
         continue;
       }
-      if (data.needsReview && !row.title) {
-        await log.warn(row.code, 'title and categories left for manual review');
+      if (data.blockedBy && !row.title) {
+        await log.warn(row.code, `title and categories left for manual review: blocked word "${data.blockedBy}"`);
       }
       if (await fillRow(row, data, known, { dryRun, refreshCategories: refreshCategories && row.hide, log })) updated++;
-      if (!row.title && !data.title && !data.titleJa && !data.needsReview) {
+      if (!row.title && !data.title && !data.titleJa && !data.blockedBy) {
         await log.warn(row.code, 'r18.dev has no title for it yet: it will be retried');
       }
     }
@@ -159,7 +159,7 @@ async function replaceJapaneseTitles({ codes, dryRun = false } = {}) {
   try {
     for (const row of rows) {
       const data = await getMetadata(row.code);
-      if (!data || !data.title || data.needsReview) continue;
+      if (!data || !data.title || data.blockedBy) continue;
       if (!dryRun) {
         await db.query('UPDATE jav.jav SET title = ? WHERE id = ? AND title = ?', [data.title, row.id, row.title]);
       }
