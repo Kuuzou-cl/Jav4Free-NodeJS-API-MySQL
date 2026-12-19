@@ -17,6 +17,8 @@ const { createLog } = require('./sync-log');
 
 const FOLDER = 'javs';
 const TIMEOUT = 60000;
+const CDN_ATTEMPTS = 7;
+const CDN_RETRY_INTERVAL = 5000;
 
 const fileName = code => `${code.toLowerCase().replace(/[^a-z0-9]/g, '')}.jpg`;
 
@@ -51,6 +53,19 @@ async function upload(storage, file, image) {
     body: image
   });
   if (!res.ok) throw new Error(`PUT ${storage.url + file} -> ${res.status} ${await res.text()}`);
+}
+
+/**
+ * Waits until the CDN serves the file: a new one can take some seconds to appear. If it never
+ * does, the storage zone is probably not the one behind the CDN.
+ */
+async function checkOnCdn(url) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(TIMEOUT) });
+    if (res.ok) return;
+    if (attempt === CDN_ATTEMPTS) throw new Error(`${url} -> ${res.status}: is BUNNY_STORAGE_ZONE the zone of that CDN?`);
+    await new Promise(resolve => setTimeout(resolve, CDN_RETRY_INTERVAL));
+  }
 }
 
 /** Adds the missing posters, or only those of the videos in `codes`. */
@@ -91,9 +106,7 @@ async function fillPosters({ codes, dryRun = false } = {}) {
       }
       const poster = config.javPosterBaseUrl + file;
       if (!dryRun) {
-        // Catches a storage zone that is not the one behind the CDN.
-        const res = await fetch(poster, { method: 'HEAD', signal: AbortSignal.timeout(TIMEOUT) });
-        if (!res.ok) throw new Error(`${poster} -> ${res.status}: is BUNNY_STORAGE_ZONE the zone of that CDN?`);
+        await checkOnCdn(poster);
         await db.query(`UPDATE jav.jav SET poster = ? WHERE id = ? AND (poster IS NULL OR poster = '')`, [poster, row.id]);
       }
       updated++;
