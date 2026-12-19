@@ -2,67 +2,50 @@ const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
 
-async function getSearch(keyword = "" , page = 1) {
-    const splitted = keyword.split(' ');
-    let rows = [];
+// `j.*` and not `*`: the id of the joined category or idol would replace the id of the video.
+const BY_CODE = 'SELECT j.* FROM jav.jav j WHERE j.hide = 0 AND j.code LIKE ?';
+const BY_TITLE = 'SELECT j.* FROM jav.jav j WHERE j.hide = 0 AND j.title LIKE ?';
+const BY_CATEGORY = `SELECT j.* FROM jav.jav j JOIN jav.jav_category jc ON j.id = jc.jav_id
+    JOIN jav.category c ON c.id = jc.category_id WHERE j.hide = 0 AND c.name LIKE ?`;
 
-    //Search if word is in code
-    const queryByCode = 'SELECT * FROM jav.jav j WHERE j.hide = 0 and j.code LIKE ?';
-    for (let index = 0; index < splitted.length; index++) {
-        let tempString = '%' + splitted[index] + '%';
-        let rowsByTitle = await db.query(queryByCode, [tempString]);
-        for (let indexb = 0; indexb < helper.emptyOrRows(rowsByTitle).length; indexb++) {
-            if (!rows.some(item => item.id === rowsByTitle[indexb].id)) {
-                rows.push(rowsByTitle[indexb]);
-            }
+// "Mikami Yua" is found by the start of any of her names, in any order.
+const IDOL_WORD = "CONCAT(' ', i.name) LIKE ?";
+const byIdol = words => `SELECT DISTINCT j.* FROM jav.jav j JOIN jav.jav_idol ji ON j.id = ji.jav_id
+    JOIN jav.idol i ON i.id = ji.idol_id WHERE j.hide = 0 AND ${words.map(() => IDOL_WORD).join(' AND ')}`;
+
+const escapeLike = text => text.replace(/[\\%_]/g, '\\$&');
+
+/**
+ * Videos that match any of the words, in this order: those of an idol whose name has all of
+ * them, then by code, title, category and idol.
+ */
+async function getSearch(keyword = '', page = 1) {
+    const words = String(keyword).split(/\s+/).filter(Boolean).map(escapeLike);
+    const searches = [];
+    if (words.length) {
+        searches.push([byIdol(words), words.map(word => `% ${word}%`)]);
+        searches.push(...words.map(word => [BY_CODE, [`%${word}%`]]));
+        searches.push(...words.map(word => [BY_TITLE, [`%${word}%`]]));
+        searches.push(...words.map(word => [BY_CATEGORY, [word]]));
+        searches.push(...words.map(word => [byIdol([word]), [`% ${word}%`]]));
+    }
+
+    const found = new Map();
+    for (const [sql, params] of searches) {
+        for (const row of await db.query(sql, params)) {
+            if (!found.has(row.id)) found.set(row.id, row);
         }
     }
+    const rows = [...found.values()];
 
-    //Search if word is in title
-    const queryByTitle = 'SELECT * FROM jav.jav j WHERE j.hide = 0 and j.title LIKE ?';
-    for (let index = 0; index < splitted.length; index++) {
-        let tempString = '%' + splitted[index] + '%';
-        let rowsByTitle = await db.query(queryByTitle, [tempString]);
-        for (let indexb = 0; indexb < helper.emptyOrRows(rowsByTitle).length; indexb++) {
-            if (!rows.some(item => item.id === rowsByTitle[indexb].id)) {
-                rows.push(rowsByTitle[indexb]);
-            }
-        }
-    }
-
-    //Search if word is a category
-    const queryByCategory = 'SELECT * FROM jav.jav j JOIN jav_category jc on j.id = jc.jav_id JOIN jav.category c on c.id = jc.category_id WHERE j.hide = 0 and c.name LIKE ?';
-    for (let index = 0; index < splitted.length; index++) {
-        let rowsByCategories = await db.query(queryByCategory, [splitted[index]]);
-        for (let indexb = 0; indexb < helper.emptyOrRows(rowsByCategories).length; indexb++) {
-            if (!rows.some(item => item.id === rowsByCategories[indexb].id)) {
-                rows.push(rowsByCategories[indexb]);
-            }
-        }
-    }
-
-    //Search if word is an idol
-    const queryByIdol = 'SELECT * from jav.jav j JOIN jav_idol ji on j.id = ji.jav_id JOIN jav.idol i on i.id = ji.idol_id where j.hide = 0 and i.name LIKE ?';
-    for (let index = 0; index < splitted.length; index++) {
-        let rowsByIdols = await db.query(queryByIdol, [splitted[index]]);
-        for (let indexb = 0; indexb < helper.emptyOrRows(rowsByIdols).length; indexb++) {
-            if (!rows.some(item => item.id === rowsByIdols[indexb].id)) {
-                rows.push(rowsByIdols[indexb]);
-            }
-        }
-    }
-
-    const pagesData = helper.getCountPages(page,config.listPerPageScenes,rows.length);
-
-    if (rows.length > 0) {
-        rows = rows.slice((page - 1) * config.listPerPageScenes,(config.listPerPageScenes * page))
-    }
+    const pagesData = helper.getCountPages(page, config.listPerPageScenes, rows.length);
+    const offset = helper.getOffset(page, config.listPerPageScenes);
 
     return {
         Response:{
-            Javs: helper.emptyOrRows(rows),
+            Javs: rows.slice(offset, offset + config.listPerPageScenes),
             page: page,
-            nextPage: pagesData.nextPage, 
+            nextPage: pagesData.nextPage,
             lastPage: pagesData.lastPage
         }
     }
