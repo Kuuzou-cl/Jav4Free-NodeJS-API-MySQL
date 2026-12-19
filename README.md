@@ -46,7 +46,7 @@ processing. The video title is the `code`. On the VPS pm2 runs it every 10 minut
 
 New rows are hidden. `npm run jav:metadata` then fills in their title, release date, idols
 and categories from [r18.dev](https://r18.dev/dumps) (CC0 data), without overwriting
-anything. It also completes published videos, so one can be published before its data is. It runs for each new video and again every 6 hours
+anything. It also completes published videos, so one can be published before its data is. It runs for each new video and again every 2 hours
 (`pm2 logs "Jav4Free Metadata"`). English titles can take days to appear on r18.dev: until
 then the title is the Japanese one, and `npm run jav:english-titles` replaces it once r18.dev
 has it in English, in hidden and published videos alike. pm2 runs it once a day
@@ -58,14 +58,14 @@ names her, also if the video is already published.
 
 `npm run jav:posters` finds the cover of the videos without `poster` (on DMM, through
 r18.dev), uploads it to Bunny Storage as `javs/start684.jpg` and saves its CDN URL. It also runs
-for each new video and every 6 hours (`pm2 logs "Jav4Free Posters"`), and needs
+for each new video and every 2 hours (`pm2 logs "Jav4Free Posters"`), and needs
 `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASSWORD` and `BUNNY_STORAGE_HOST` in
 `/opt/jav4free/.env`. It never changes a poster already set, and a file already in the storage
 with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The same videos left for manual review get no poster.
 
 `npm run idol:posters` makes the portrait (head and shoulders, 450x600) of the idols without
 `poster`, from the cover of a video where she is the only idol, `Solowork` first. It uploads it as
-`idols/mikami-yua-<hash>.jpg` and runs every 6 hours (`pm2 logs "Jav4Free Idol posters"`), with the same
+`idols/mikami-yua-<hash>.jpg` and runs every 2 hours (`pm2 logs "Jav4Free Idol posters"`), with the same
 storage settings. A cover without one clear face is skipped; if none works, or she only has videos
 with other idols, the log asks for a person. A poster already set is never changed,
 unless you ask for it: `npm run idol:posters -- --replace "Mikami Yua"`.

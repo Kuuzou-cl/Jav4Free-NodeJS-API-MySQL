@@ -9,7 +9,7 @@
 //
 // The portrait shows the head and shoulders, with the 3:4 shape of the idol cards, cut from the
 // 2184px cover. It uses videos where she is the only idol (with others there is no telling who
-// is who), Solowork first, and covers with one clear face. pm2 runs it every 6 hours. Without
+// is who), Solowork first, and covers with one clear face. pm2 runs it every 2 hours. Without
 // --replace it never changes a poster already set. A file uploaded by hand to the storage as
 // mikami-yua.jpg is used as it is; the ones made here end in a hash of the image, because the
 // CDN and the browsers keep serving the old image of a name for days.

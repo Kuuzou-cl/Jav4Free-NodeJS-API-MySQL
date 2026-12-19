@@ -8,7 +8,7 @@
 //                                                    ones r18.dev has since added (also published
 //                                                    videos); takes --dry-run and codes too
 //
-// bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It only
+// bunny-sync.js runs it for each new video, and pm2 for all of them every 2 hours. It only
 // writes what is empty, so a video can be published before its data is complete, and it never
 // publishes anything.
 // A video whose idol is not known is linked to UNKNOWN_IDOL, until r18.dev names her.

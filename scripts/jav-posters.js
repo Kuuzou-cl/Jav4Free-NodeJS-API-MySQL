@@ -4,7 +4,7 @@
 //   npm run jav:posters -- --dry-run           -> only show which cover it would use
 //   npm run jav:posters -- --dry-run DVAJ-765  -> only these codes
 //
-// bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It never
+// bunny-sync.js runs it for each new video, and pm2 for all of them every 2 hours. It never
 // changes a poster that is already set, nor replaces a file that is already in the storage: a
 // cover uploaded by hand with that name (in capitals or with the hyphen too) is the one used.
 // Needs BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD in .env (--dry-run works without them).

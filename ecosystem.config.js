@@ -16,28 +16,28 @@ module.exports = {
             cron_restart: '*/10 * * * *'
         },
         {
-            // Same, every 6 hours: retries the videos that still miss some data.
+            // Same, every 2 hours: retries the videos that still miss some data.
             name: 'Jav4Free Metadata',
             script: 'scripts/jav-metadata.js',
             cwd: __dirname,
             autorestart: false,
-            cron_restart: '7 */6 * * *'
+            cron_restart: '7 */2 * * *'
         },
         {
-            // Same, every 6 hours: uploads the covers of the videos without poster.
+            // Same, every 2 hours: uploads the covers of the videos without poster.
             name: 'Jav4Free Posters',
             script: 'scripts/jav-posters.js',
             cwd: __dirname,
             autorestart: false,
-            cron_restart: '27 */6 * * *'
+            cron_restart: '27 */2 * * *'
         },
         {
-            // Same, every 6 hours: makes the portraits of the idols without poster.
+            // Same, every 2 hours: makes the portraits of the idols without poster.
             name: 'Jav4Free Idol posters',
             script: 'scripts/idol-posters.js',
             cwd: __dirname,
             autorestart: false,
-            cron_restart: '47 */6 * * *'
+            cron_restart: '47 */2 * * *'
         },
         {
             // Same, once a day: replaces the Japanese titles once r18.dev has them in English.
