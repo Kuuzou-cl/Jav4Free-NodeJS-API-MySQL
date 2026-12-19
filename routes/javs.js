@@ -32,6 +32,16 @@ router.get('/getrandom', async function(req, res, next) {
   }
 });
 
+/* GET Javs to watch after another one */
+router.get('/getrelated', async function(req, res, next) {
+  try {
+    res.json(await javs.getRelatedJavs(req.query.code, req.query.limit));
+  } catch (err) {
+    console.error(`Error while getting related Javs `, err.message);
+    next(err);
+  }
+});
+
 /* GET Javs by order and page*/
 router.get('/getjavbypage', async function(req, res, next) {
   try {

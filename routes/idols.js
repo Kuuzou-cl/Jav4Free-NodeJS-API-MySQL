@@ -14,7 +14,7 @@ router.get('/getrandombylimit', async function(req, res, next) {
 
 router.get('/getidolbypage', async function(req, res, next) {
   try {
-    res.json(await idols.getbypage(req.query.page));
+    res.json(await idols.getbypage(req.query.page, req.query.sort, req.query.q));
   } catch (err) {
     console.error(`Error while getting Idols `, err.message);
     next(err);

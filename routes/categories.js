@@ -25,7 +25,7 @@ router.get('/getCategories', async function(req, res, next) {
 /* GET javs by Category */
 router.get('/getJavsByCategories', async function(req, res, next) {
   try {
-    res.json(await categories.getJavsByCategories(req.query.page,req.query.name));
+    res.json(await categories.getJavsByCategories(req.query.page, req.query.name, req.query.sort, req.query.idol));
   } catch (err) {
     console.error(`Error while getting Javs `, err.message);
     next(err);

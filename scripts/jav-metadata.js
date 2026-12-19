@@ -14,11 +14,12 @@
 // A video whose idol is not known is linked to UNKNOWN_IDOL, until r18.dev names her.
 // New releases often get their English title some days later: until then the title is the
 // Japanese one, and pm2 runs --english-titles once a day to replace it.
+const config = require('../config');
 const db = require('../services/db');
 const { getMetadata } = require('./r18');
 const { createLog } = require('./sync-log');
 
-const UNKNOWN_IDOL = 'Unknown/Amateur';
+const UNKNOWN_IDOL = config.unknownIdol;
 
 const VIDEOS = `
   SELECT j.id, j.code, j.hide, j.title, j.release_date,

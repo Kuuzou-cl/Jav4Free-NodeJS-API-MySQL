@@ -1,6 +1,7 @@
 const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
+const { CATEGORY_WEIGHTS } = require('./category');
 
 async function attachCardRelations(rows) {
     for (let index = 0; index < rows.length; index++) {
@@ -75,11 +76,55 @@ async function getJavByRand(limit = 2) {
     }
 }
 
+/**
+ * Videos to watch after `code`: those of the same idols first, then those with the most
+ * categories in common (the rare ones count more), completed with the newest.
+ */
+async function getRelatedJavs(code = '', limit = 8) {
+    const [jav] = await db.query('SELECT id FROM jav.jav WHERE code = ? AND hide = 0', [String(code)]);
+    if (!jav) {
+        return { Response: [] };
+    }
+
+    const rows = await db.query(
+        `SELECT j.* FROM jav.jav j
+        LEFT JOIN (
+            SELECT other.jav_id, COUNT(*) AS shared FROM jav.jav_idol me
+            JOIN jav.jav_idol other ON other.idol_id = me.idol_id JOIN jav.idol i ON i.id = me.idol_id
+            WHERE me.jav_id = ? AND i.name <> ? GROUP BY other.jav_id
+        ) idols ON idols.jav_id = j.id
+        LEFT JOIN (
+            SELECT other.jav_id, SUM(w.weight) AS score FROM jav.jav_category me
+            JOIN jav.jav_category other ON other.category_id = me.category_id
+            JOIN ${CATEGORY_WEIGHTS} w ON w.category_id = me.category_id
+            WHERE me.jav_id = ? GROUP BY other.jav_id
+        ) categories ON categories.jav_id = j.id
+        WHERE j.hide = 0 AND j.id <> ?
+        ORDER BY COALESCE(idols.shared, 0) DESC, COALESCE(categories.score, 0) DESC, j.release_date DESC, j.id DESC
+        LIMIT ?`,
+        [jav.id, config.unknownIdol, jav.id, jav.id, helper.toInt(limit, 8, 1, 100)]
+    );
+
+    const idols = rows.length
+        ? await db.query(
+            'SELECT ji.jav_id, i.id, i.name FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id WHERE ji.jav_id IN (?)',
+            [rows.map(row => row.id)]
+        )
+        : [];
+
+    return {
+        Response: rows.map(row => ({
+            ...row,
+            idols: idols.filter(idol => idol.jav_id === row.id).map(({ id, name }) => ({ id, name }))
+        }))
+    };
+}
+
 async function getJavByPage(page = 1, order = 'release_date', order2 = 'desc') {
     const offset = helper.getOffset(page, config.listPerPageJavs);
 
     const rows = await db.query(
-        `SELECT * FROM jav.jav j WHERE j.hide = 0 order by ${helper.orderColumn(order, 'release_date')} ${helper.orderDirection(order2)} LIMIT ?,?`,
+        `SELECT * FROM jav.jav j WHERE j.hide = 0 order by ${helper.orderColumn(order, 'release_date')} ${helper.orderDirection(order2)}, j.id DESC LIMIT ?,?`,
         [offset, config.listPerPageJavs]
     );
 
@@ -92,6 +137,7 @@ async function getJavByPage(page = 1, order = 'release_date', order2 = 'desc') {
     return {
         Response: {
             Javs: helper.emptyOrRows(rows),
+            total,
             page: page,
             nextPage: pagesData.nextPage,
             lastPage: pagesData.lastPage
@@ -213,6 +259,7 @@ module.exports = {
     getJavByLatest,
     getJavByCode,
     getJavByRand,
+    getRelatedJavs,
     getJavByPage,
     getJavByViews,
     getAllJavByPage,

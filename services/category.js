@@ -2,6 +2,20 @@ const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
 
+// Weight of each category when comparing videos or idols: the fewer videos it has, the more
+// it says about them ("Solowork" is in most of the catalogue, so it counts little).
+const CATEGORY_WEIGHTS = `(
+    SELECT jc.category_id, LN(1 + (SELECT COUNT(*) FROM jav.jav WHERE hide = 0) / COUNT(*)) AS weight
+    FROM jav.jav_category jc JOIN jav.jav j ON j.id = jc.jav_id AND j.hide = 0
+    GROUP BY jc.category_id
+)`;
+
+// What `sort` accepts in getJavsByCategories.
+const SORTS = {
+    release: 'j.release_date DESC, j.id DESC',
+    popular: '(SELECT COUNT(*) FROM jav.jav_view jv WHERE jv.jav_id = j.id) DESC, j.release_date DESC, j.id DESC'
+};
+
 async function getHotCategories(limit = 6) {
     const rows = await db.query(
         `select c.id, c.name, count(jc.category_id) as countJav from jav.jav_category jc join jav.category c on jc.category_id = c.id
@@ -15,9 +29,12 @@ async function getHotCategories(limit = 6) {
     }
 }
 
+/** Categories with published videos, and how many they have. */
 async function getCategories() {
     const rows = await db.query(
-        `SELECT * FROM category order by name`
+        `SELECT c.id, c.name, COUNT(*) AS countJav FROM jav.category c
+        JOIN jav.jav_category jc ON jc.category_id = c.id JOIN jav.jav j ON j.id = jc.jav_id AND j.hide = 0
+        GROUP BY c.id ORDER BY c.name`
     );
 
     return {
@@ -25,23 +42,41 @@ async function getCategories() {
     }
 }
 
-async function getJavsByCategories(page = 1, name = '') {
+/** Videos of a category, optionally only those of one idol, with the idols to filter by. */
+async function getJavsByCategories(page = 1, name = '', sort = 'release', idol = '') {
     const offset = helper.getOffset(page, config.listPerPageScenes);
+    const orderBy = Object.hasOwn(SORTS, sort) ? SORTS[sort] : SORTS.release;
+
+    let from = `FROM jav.jav j JOIN jav.jav_category jc ON jc.jav_id = j.id JOIN jav.category c ON c.id = jc.category_id
+        WHERE j.hide = 0 AND c.name = ?`;
+    const params = [String(name)];
+    if (idol) {
+        from += ` AND j.id IN (SELECT ji.jav_id FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id WHERE i.name = ?)`;
+        params.push(String(idol));
+    }
 
     const rows = await db.query(
-        `SELECT * from jav.jav j join jav_category jc on j.id = jc.jav_id where j.hide = 0 and jc.category_id = (SELECT c.id from category c WHERE c.name = ?) order by j.release_date desc LIMIT ?,?`,
-        [name, offset, config.listPerPageScenes]
+        `SELECT j.* ${from} ORDER BY ${orderBy} LIMIT ?,?`,
+        [...params, offset, config.listPerPageScenes]
     );
 
-    const [{ total }] = await db.query(
-        `SELECT COUNT(*) AS total from jav.jav j join jav_category jc on j.id = jc.jav_id where j.hide = 0 and jc.category_id = (SELECT c.id from category c WHERE c.name = ?)`,
-        [name]
+    const [{ total }] = await db.query(`SELECT COUNT(*) AS total ${from}`, params);
+
+    const idols = await db.query(
+        `SELECT i.id, i.name, COUNT(*) AS quantity FROM jav.idol i
+        JOIN jav.jav_idol ji ON ji.idol_id = i.id JOIN jav.jav j ON j.id = ji.jav_id AND j.hide = 0
+        JOIN jav.jav_category jc ON jc.jav_id = j.id JOIN jav.category c ON c.id = jc.category_id
+        WHERE c.name = ? GROUP BY i.id ORDER BY i.name = ?, i.name`,
+        [String(name), config.unknownIdol]
     );
+
     const pagesData = helper.getCountPages(page, config.listPerPageJavs, total);
 
     return {
         Response:{
             Javs: helper.emptyOrRows(rows),
+            Idols: helper.emptyOrRows(idols),
+            total,
             page: page,
             nextPage: pagesData.nextPage,
             lastPage: pagesData.lastPage
@@ -50,6 +85,7 @@ async function getJavsByCategories(page = 1, name = '') {
 }
 
 module.exports = {
+    CATEGORY_WEIGHTS,
     getHotCategories,
     getCategories,
     getJavsByCategories,
