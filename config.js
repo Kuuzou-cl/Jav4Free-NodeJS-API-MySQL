@@ -59,7 +59,8 @@ const config = {
   unknownIdol: 'Unknown/Amateur',
   listPerPageJavs: 20,
   listPerPageScenes: 20,
-  listPerPageIdols: 18
+  // Fills every row of the website's idol grid, which has 2, 3, 4, 6 or 8 columns.
+  listPerPageIdols: 24
 };
 
 module.exports = config;
