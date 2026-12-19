@@ -10,7 +10,7 @@ const SORTS = {
 };
 
 const TOP_CATEGORIES = 8;
-const RELATED_IDOLS = 6;
+const RELATED_IDOLS = 8;
 // A video together says more than any category in common (those weigh from 0.7 to about 4).
 const SHARED_VIDEO_WEIGHT = 10;
 
