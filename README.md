@@ -45,16 +45,16 @@ processing. The video title is the `code`. On the VPS pm2 runs it every 10 minut
 `BUNNY_STREAM_API_KEY` (the read-only key is enough) in `/opt/jav4free/.env`.
 
 New rows are hidden. `npm run jav:metadata` then fills in their title, release date, idols
-and categories from [r18.dev](https://r18.dev/dumps) (CC0 data), without overwriting anything
-or touching published videos. It runs for each new video and again every 6 hours
+and categories from [r18.dev](https://r18.dev/dumps) (CC0 data), without overwriting
+anything. It also completes published videos, so one can be published before its data is. It runs for each new video and again every 6 hours
 (`pm2 logs "Jav4Free Metadata"`). English titles can take days to appear on r18.dev: until
 then the title is the Japanese one, and `npm run jav:english-titles` replaces it once r18.dev
 has it in English, in hidden and published videos alike. pm2 runs it once a day
 (`pm2 logs "Jav4Free English titles"`). Its log names
 what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
 and videos that present a character as a minor, which get no automatic title or categories.
-A video whose idol is not known is linked to `Unknown/Amateur`; the link is replaced if r18.dev names
-her while the video is still hidden.
+A video whose idol is not known is linked to `Unknown/Amateur`; the link is replaced when r18.dev
+names her, also if the video is already published.
 
 `npm run jav:posters` finds the cover of the videos without `poster` (on DMM, through
 r18.dev), uploads it to Bunny Storage as `javs/start684.jpg` and saves its CDN URL. It also runs

@@ -1,5 +1,5 @@
-// Fills in title, release date, idols and categories of the hidden videos, from r18.dev.
-//   npm run jav:metadata                          -> every hidden video with something missing
+// Fills in title, release date, idols and categories of the videos, hidden or published, from r18.dev.
+//   npm run jav:metadata                          -> every video with something missing
 //   npm run jav:metadata -- --dry-run             -> only show what it would write
 //   npm run jav:metadata -- --dry-run DVAJ-765    -> only these codes
 //   npm run jav:metadata -- --refresh-categories  -> every hidden video: also add the categories
@@ -9,7 +9,8 @@
 //                                                    videos); takes --dry-run and codes too
 //
 // bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It only
-// writes what is empty, and never touches published videos (hide = 0) or publishes anything.
+// writes what is empty, so a video can be published before its data is complete, and it never
+// publishes anything.
 // A video whose idol is not known is linked to UNKNOWN_IDOL, until r18.dev names her.
 // New releases often get their English title some days later: until then the title is the
 // Japanese one, and pm2 runs --english-titles once a day to replace it.
@@ -19,15 +20,15 @@ const { createLog } = require('./sync-log');
 
 const UNKNOWN_IDOL = 'Unknown/Amateur';
 
-const HIDDEN = `
-  SELECT j.id, j.code, j.title, j.release_date,
+const VIDEOS = `
+  SELECT j.id, j.code, j.hide, j.title, j.release_date,
     (SELECT JSON_ARRAYAGG(c.name) FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id
       WHERE jc.jav_id = j.id) AS categories,
     EXISTS (SELECT 1 FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id
       WHERE ji.jav_id = j.id AND i.name <> ?) AS has_idols,
     EXISTS (SELECT 1 FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id
       WHERE ji.jav_id = j.id AND i.name = ?) AS has_unknown
-  FROM jav.jav j WHERE j.hide = 1
+  FROM jav.jav j
   ORDER BY j.id`;
 
 const isIncomplete = row => !row.title || !row.release_date || !row.has_idols || !row.categories;
@@ -60,7 +61,7 @@ async function linkUnknown(row, { dryRun, log }) {
     await db.query(
       `INSERT IGNORE INTO jav.jav_idol (jav_id, idol_id)
        SELECT j.id, i.id FROM jav.jav j JOIN jav.idol i ON i.name = ?
-       WHERE j.id = ? AND j.hide = 1 AND NOT EXISTS (SELECT 1 FROM jav.jav_idol ji WHERE ji.jav_id = j.id)`,
+       WHERE j.id = ? AND NOT EXISTS (SELECT 1 FROM jav.jav_idol ji WHERE ji.jav_id = j.id)`,
       [UNKNOWN_IDOL, row.id]
     );
   }
@@ -82,10 +83,10 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
   if (!dryRun) {
     await db.transaction(async tx => {
       if (title) {
-        await tx.query(`UPDATE jav.jav SET title = ? WHERE id = ? AND hide = 1 AND (title IS NULL OR title = '')`, [title, row.id]);
+        await tx.query(`UPDATE jav.jav SET title = ? WHERE id = ? AND (title IS NULL OR title = '')`, [title, row.id]);
       }
       if (releaseDate) {
-        await tx.query('UPDATE jav.jav SET release_date = ? WHERE id = ? AND hide = 1 AND release_date IS NULL', [releaseDate, row.id]);
+        await tx.query('UPDATE jav.jav SET release_date = ? WHERE id = ? AND release_date IS NULL', [releaseDate, row.id]);
       }
       if (idols.length) {
         await tx.query('INSERT IGNORE INTO jav.idol (name) VALUES ?', [idols.map(name => [name])]);
@@ -112,12 +113,12 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
   return true;
 }
 
-/** Completes the hidden videos, or only those in `codes`. */
+/** Completes the videos, or only those in `codes`. `refreshCategories` is only for hidden ones. */
 async function fillMetadata({ codes, dryRun = false, refreshCategories = false } = {}) {
   const log = createLog('metadata', { write: !dryRun });
   const only = codes && new Set(codes);
-  const rows = (await db.query(HIDDEN, [UNKNOWN_IDOL, UNKNOWN_IDOL]))
-    .filter(row => (refreshCategories || isIncomplete(row)) && (!only || only.has(row.code)));
+  const rows = (await db.query(VIDEOS, [UNKNOWN_IDOL, UNKNOWN_IDOL]))
+    .filter(row => ((refreshCategories && row.hide) || isIncomplete(row)) && (!only || only.has(row.code)));
   const known = new Map((await db.query('SELECT name FROM jav.idol')).map(({ name }) => [compact(name), name]));
   let updated = 0;
   try {
@@ -131,7 +132,7 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
       if (data.needsReview && !row.title) {
         await log.warn(row.code, 'title and categories left for manual review');
       }
-      if (await fillRow(row, data, known, { dryRun, refreshCategories, log })) updated++;
+      if (await fillRow(row, data, known, { dryRun, refreshCategories: refreshCategories && row.hide, log })) updated++;
       if (!row.title && !data.title && !data.titleJa && !data.needsReview) {
         await log.warn(row.code, 'r18.dev has no title for it yet: it will be retried');
       }
@@ -141,7 +142,7 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
     await log.error(err);
     throw err;
   }
-  console.log(`${new Date().toISOString()} metadata: ${rows.length} ${refreshCategories ? 'hidden' : 'incomplete'}, ${updated} ${dryRun ? 'to update' : 'updated'}`);
+  console.log(`${new Date().toISOString()} metadata: ${rows.length} ${refreshCategories ? 'hidden or incomplete' : 'incomplete'}, ${updated} ${dryRun ? 'to update' : 'updated'}`);
 }
 
 /**
