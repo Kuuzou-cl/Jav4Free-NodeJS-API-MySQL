@@ -59,7 +59,7 @@ r18.dev), uploads it to Bunny Storage as `javs/start684.jpg` and saves its CDN U
 for each new video and every 6 hours (`pm2 logs "Jav4Free Posters"`), and needs
 `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASSWORD` and `BUNNY_STORAGE_HOST` in
 `/opt/jav4free/.env`. It never changes a poster already set, and a file already in the storage
-with that name is used as it is. The same videos left for manual review get no poster.
+with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The same videos left for manual review get no poster.
 
 These scripts also write to the `jav.sync_log` table. What still needs a person:
 

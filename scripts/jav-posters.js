@@ -6,7 +6,7 @@
 //
 // bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It never
 // changes a poster that is already set, nor replaces a file that is already in the storage: a
-// cover uploaded by hand with that name is the one used.
+// cover uploaded by hand with that name (in capitals or with the hyphen too) is the one used.
 // Needs BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD in .env (--dry-run works without them).
 const { createHash } = require('crypto');
 const config = require('../config');
@@ -20,7 +20,23 @@ const TIMEOUT = 60000;
 const CDN_ATTEMPTS = 7;
 const CDN_RETRY_INTERVAL = 5000;
 
-const fileName = code => `${code.toLowerCase().replace(/[^a-z0-9]/g, '')}.jpg`;
+const compact = text => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+const fileName = code => `${compact(code)}.jpg`;
+
+/**
+ * Covers in the storage, as fileName(code) -> real name. Files uploaded by hand may be in
+ * capitals or have the hyphen (START-684.JPG); the CDN needs the name exactly as it is.
+ */
+async function listCovers(storage) {
+  const covers = new Map();
+  for (const { ObjectName: name } of await bunnyJson(storage.url, storage.password)) {
+    const [, base] = name.match(/^(.+)\.jpe?g$/i) || [];
+    if (!base) continue;
+    const key = fileName(base);
+    if (!covers.has(key) || name === key) covers.set(key, name);
+  }
+  return covers;
+}
 
 /** { url, password } of the storage folder, or null if it is not configured. */
 function storageFolder() {
@@ -79,14 +95,13 @@ async function fillPosters({ codes, dryRun = false } = {}) {
     if (!storage && !dryRun) throw new Error('Set BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD in .env');
     rows = (await db.query(`SELECT id, code, hide FROM jav.jav WHERE poster IS NULL OR poster = '' ORDER BY id`))
       .filter(row => !only || only.has(row.code));
-    const stored = new Set(storage && rows.length
-      ? (await bunnyJson(storage.url, storage.password)).map(item => item.ObjectName)
-      : []);
+    const stored = storage && rows.length ? await listCovers(storage) : new Map();
 
     for (const row of rows) {
-      const file = fileName(row.code);
+      const newFile = fileName(row.code);
+      const file = stored.get(newFile) || newFile;
       let source = 'the file already in the storage';
-      if (!stored.has(file)) {
+      if (!stored.has(newFile)) {
         const data = await getMetadata(row.code);
         if (!data) {
           await log.warn(row.code, 'not found in r18.dev: add the poster by hand');
@@ -104,7 +119,7 @@ async function fillPosters({ codes, dryRun = false } = {}) {
         source = cover.url;
         if (!dryRun) await upload(storage, file, cover.image);
       }
-      const poster = config.javPosterBaseUrl + file;
+      const poster = config.javPosterBaseUrl + encodeURIComponent(file);
       if (!dryRun) {
         await checkOnCdn(poster);
         await db.query(`UPDATE jav.jav SET poster = ? WHERE id = ? AND (poster IS NULL OR poster = '')`, [poster, row.id]);
