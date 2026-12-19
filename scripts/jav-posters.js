@@ -39,10 +39,10 @@ async function listCovers(storage) {
 }
 
 /** { url, password } of the storage folder, or null if it is not configured. */
-function storageFolder() {
+function storageFolder(folder = FOLDER) {
   const { BUNNY_STORAGE_ZONE: zone, BUNNY_STORAGE_PASSWORD: password, BUNNY_STORAGE_HOST: host } = process.env;
   if (!zone || !password) return null;
-  return { url: `https://${host || 'storage.bunnycdn.com'}/${zone}/${FOLDER}/`, password };
+  return { url: `https://${host || 'storage.bunnycdn.com'}/${zone}/${folder}/`, password };
 }
 
 /** The first cover that exists, as { url, image }, or null. */
@@ -135,7 +135,7 @@ async function fillPosters({ codes, dryRun = false } = {}) {
   console.log(`${new Date().toISOString()} posters: ${rows.length} missing, ${updated} ${dryRun ? 'to add' : 'added'}`);
 }
 
-module.exports = { fillPosters, storageFolder };
+module.exports = { fillPosters, storageFolder, upload, checkOnCdn };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

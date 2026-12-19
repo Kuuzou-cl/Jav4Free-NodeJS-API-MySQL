@@ -53,6 +53,8 @@ has it in English, in hidden and published videos alike. pm2 runs it once a day
 (`pm2 logs "Jav4Free English titles"`). Its log names
 what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
 and videos that present a character as a minor, which get no automatic title or categories.
+A video whose idol is not known is linked to `Unknown/Amateur`; the link is replaced if r18.dev names
+her while the video is still hidden.
 
 `npm run jav:posters` finds the cover of the videos without `poster` (on DMM, through
 r18.dev), uploads it to Bunny Storage as `javs/start684.jpg` and saves its CDN URL. It also runs
@@ -60,6 +62,12 @@ for each new video and every 6 hours (`pm2 logs "Jav4Free Posters"`), and needs
 `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASSWORD` and `BUNNY_STORAGE_HOST` in
 `/opt/jav4free/.env`. It never changes a poster already set, and a file already in the storage
 with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The same videos left for manual review get no poster.
+
+`npm run idol:posters` makes the portrait (face and neck, 200x400) of the idols without
+`poster`, from the cover of a video where she is the only idol, `Solowork` first. It uploads it as
+`idols/mikami-yua.jpg` and runs every 6 hours (`pm2 logs "Jav4Free Idol posters"`), with the same
+storage settings. A cover without one clear face is skipped; if none works, or she only has videos
+with other idols, the log asks for a person. A poster already set is never changed.
 
 These scripts also write to the `jav.sync_log` table. What still needs a person:
 

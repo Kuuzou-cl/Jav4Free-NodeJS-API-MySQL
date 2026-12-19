@@ -32,6 +32,14 @@ module.exports = {
             cron_restart: '27 */6 * * *'
         },
         {
+            // Same, every 6 hours: makes the portraits of the idols without poster.
+            name: 'Jav4Free Idol posters',
+            script: 'scripts/idol-posters.js',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '47 */6 * * *'
+        },
+        {
             // Same, once a day: replaces the Japanese titles once r18.dev has them in English.
             name: 'Jav4Free English titles',
             script: 'scripts/jav-metadata.js',

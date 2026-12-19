@@ -10,17 +10,23 @@
 //
 // bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It only
 // writes what is empty, and never touches published videos (hide = 0) or publishes anything.
+// A video whose idol is not known is linked to UNKNOWN_IDOL, until r18.dev names her.
 // New releases often get their English title some days later: until then the title is the
 // Japanese one, and pm2 runs --english-titles once a day to replace it.
 const db = require('../services/db');
 const { getMetadata } = require('./r18');
 const { createLog } = require('./sync-log');
 
+const UNKNOWN_IDOL = 'Unknown/Amateur';
+
 const HIDDEN = `
   SELECT j.id, j.code, j.title, j.release_date,
     (SELECT JSON_ARRAYAGG(c.name) FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id
       WHERE jc.jav_id = j.id) AS categories,
-    EXISTS (SELECT 1 FROM jav.jav_idol ji WHERE ji.jav_id = j.id) AS has_idols
+    EXISTS (SELECT 1 FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id
+      WHERE ji.jav_id = j.id AND i.name <> ?) AS has_idols,
+    EXISTS (SELECT 1 FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id
+      WHERE ji.jav_id = j.id AND i.name = ?) AS has_unknown
   FROM jav.jav j WHERE j.hide = 1
   ORDER BY j.id`;
 
@@ -45,6 +51,23 @@ async function resolveIdols(code, idols, known, log) {
   return names;
 }
 
+/** Links a video without idols to UNKNOWN_IDOL. Returns whether it had to. */
+async function linkUnknown(row, { dryRun, log }) {
+  if (row.has_idols || row.has_unknown) return false;
+  if (!dryRun) {
+    await db.query('INSERT INTO jav.idol (name) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM jav.idol WHERE name = ?)', [UNKNOWN_IDOL, UNKNOWN_IDOL]);
+    // Only if nobody has linked an idol since the SELECT.
+    await db.query(
+      `INSERT IGNORE INTO jav.jav_idol (jav_id, idol_id)
+       SELECT j.id, i.id FROM jav.jav j JOIN jav.idol i ON i.name = ?
+       WHERE j.id = ? AND j.hide = 1 AND NOT EXISTS (SELECT 1 FROM jav.jav_idol ji WHERE ji.jav_id = j.id)`,
+      [UNKNOWN_IDOL, row.id]
+    );
+  }
+  await log.info(row.code, `${dryRun ? 'would link' : 'linked'} to ${UNKNOWN_IDOL}: its idol is not known`);
+  return true;
+}
+
 async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
   const title = !row.title && !data.needsReview ? data.title || data.titleJa : null;
   const releaseDate = !row.release_date ? data.releaseDate : null;
@@ -53,7 +76,8 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
   const categories = (refreshCategories || !current.length) && !data.needsReview
     ? data.categories.filter(name => !current.includes(name))
     : [];
-  if (!title && !releaseDate && !idols.length && !categories.length) return false;
+  const unknown = !idols.length && await linkUnknown(row, { dryRun, log });
+  if (!title && !releaseDate && !idols.length && !categories.length) return unknown;
 
   if (!dryRun) {
     await db.transaction(async tx => {
@@ -66,6 +90,7 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
       if (idols.length) {
         await tx.query('INSERT IGNORE INTO jav.idol (name) VALUES ?', [idols.map(name => [name])]);
         await tx.query('INSERT IGNORE INTO jav.jav_idol (jav_id, idol_id) SELECT ?, id FROM jav.idol WHERE name IN (?)', [row.id, idols]);
+        await tx.query('DELETE ji FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id WHERE ji.jav_id = ? AND i.name = ?', [row.id, UNKNOWN_IDOL]);
       }
       if (categories.length) {
         const existing = new Set((await tx.query('SELECT name FROM jav.category')).map(({ name }) => name));
@@ -91,7 +116,7 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
 async function fillMetadata({ codes, dryRun = false, refreshCategories = false } = {}) {
   const log = createLog('metadata', { write: !dryRun });
   const only = codes && new Set(codes);
-  const rows = (await db.query(HIDDEN))
+  const rows = (await db.query(HIDDEN, [UNKNOWN_IDOL, UNKNOWN_IDOL]))
     .filter(row => (refreshCategories || isIncomplete(row)) && (!only || only.has(row.code)));
   const known = new Map((await db.query('SELECT name FROM jav.idol')).map(({ name }) => [compact(name), name]));
   let updated = 0;
@@ -100,6 +125,7 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
       const data = await getMetadata(row.code);
       if (!data) {
         await log.warn(row.code, 'not found in r18.dev: fill it in by hand');
+        if (await linkUnknown(row, { dryRun, log })) updated++;
         continue;
       }
       if (data.needsReview && !row.title) {
@@ -146,7 +172,7 @@ async function replaceJapaneseTitles({ codes, dryRun = false } = {}) {
   console.log(`${new Date().toISOString()} titles: ${rows.length} in Japanese, ${updated} ${dryRun ? 'to replace' : 'replaced'}`);
 }
 
-module.exports = { fillMetadata, replaceJapaneseTitles };
+module.exports = { fillMetadata, replaceJapaneseTitles, UNKNOWN_IDOL };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
