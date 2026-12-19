@@ -24,6 +24,14 @@ module.exports = {
             cron_restart: '7 */6 * * *'
         },
         {
+            // Same, every 6 hours: uploads the covers of the videos without poster.
+            name: 'Jav4Free Posters',
+            script: 'scripts/jav-posters.js',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '27 */6 * * *'
+        },
+        {
             // Same, once a day: replaces the Japanese titles once r18.dev has them in English.
             name: 'Jav4Free English titles',
             script: 'scripts/jav-metadata.js',

@@ -1,0 +1,121 @@
+// Finds the cover of the videos that have no `poster`, uploads it to Bunny Storage and saves
+// its CDN URL: START-684 -> https://jav4free-images.b-cdn.net/javs/start684.jpg
+//   npm run jav:posters                        -> every video without poster
+//   npm run jav:posters -- --dry-run           -> only show which cover it would use
+//   npm run jav:posters -- --dry-run DVAJ-765  -> only these codes
+//
+// bunny-sync.js runs it for each new video, and pm2 for all of them every 6 hours. It never
+// changes a poster that is already set, nor replaces a file that is already in the storage: a
+// cover uploaded by hand with that name is the one used.
+// Needs BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD in .env (--dry-run works without them).
+const { createHash } = require('crypto');
+const config = require('../config');
+const db = require('../services/db');
+const { bunnyJson } = require('./bunny');
+const { getMetadata } = require('./r18');
+const { createLog } = require('./sync-log');
+
+const FOLDER = 'javs';
+const TIMEOUT = 60000;
+
+const fileName = code => `${code.toLowerCase().replace(/[^a-z0-9]/g, '')}.jpg`;
+
+/** { url, password } of the storage folder, or null if it is not configured. */
+function storageFolder() {
+  const { BUNNY_STORAGE_ZONE: zone, BUNNY_STORAGE_PASSWORD: password, BUNNY_STORAGE_HOST: host } = process.env;
+  if (!zone || !password) return null;
+  return { url: `https://${host || 'storage.bunnycdn.com'}/${zone}/${FOLDER}/`, password };
+}
+
+/** The first cover that exists, as { url, image }, or null. */
+async function downloadCover(urls) {
+  for (const url of urls) {
+    // DMM redirects to a "now printing" picture when it has no cover.
+    const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT) });
+    if (res.status >= 500 || res.status === 403 || res.status === 429) throw new Error(`GET ${url} -> ${res.status}`);
+    const image = Buffer.from(await res.arrayBuffer());
+    if (res.ok && image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return { url, image };
+  }
+  return null;
+}
+
+async function upload(storage, file, image) {
+  const res = await fetch(storage.url + file, {
+    method: 'PUT',
+    signal: AbortSignal.timeout(TIMEOUT),
+    headers: {
+      AccessKey: storage.password,
+      'content-type': 'application/octet-stream',
+      Checksum: createHash('sha256').update(image).digest('hex').toUpperCase()
+    },
+    body: image
+  });
+  if (!res.ok) throw new Error(`PUT ${storage.url + file} -> ${res.status} ${await res.text()}`);
+}
+
+/** Adds the missing posters, or only those of the videos in `codes`. */
+async function fillPosters({ codes, dryRun = false } = {}) {
+  const log = createLog('posters', { write: !dryRun });
+  const only = codes && new Set(codes);
+  let rows;
+  let updated = 0;
+  try {
+    const storage = storageFolder();
+    if (!storage && !dryRun) throw new Error('Set BUNNY_STORAGE_ZONE and BUNNY_STORAGE_PASSWORD in .env');
+    rows = (await db.query(`SELECT id, code, hide FROM jav.jav WHERE poster IS NULL OR poster = '' ORDER BY id`))
+      .filter(row => !only || only.has(row.code));
+    const stored = new Set(storage && rows.length
+      ? (await bunnyJson(storage.url, storage.password)).map(item => item.ObjectName)
+      : []);
+
+    for (const row of rows) {
+      const file = fileName(row.code);
+      let source = 'the file already in the storage';
+      if (!stored.has(file)) {
+        const data = await getMetadata(row.code);
+        if (!data) {
+          await log.warn(row.code, 'not found in r18.dev: add the poster by hand');
+          continue;
+        }
+        if (data.needsReview && row.hide) {
+          await log.warn(row.code, 'poster left for manual review');
+          continue;
+        }
+        const cover = await downloadCover(data.covers);
+        if (!cover) {
+          await log.warn(row.code, 'no cover found yet: it will be retried');
+          continue;
+        }
+        source = cover.url;
+        if (!dryRun) await upload(storage, file, cover.image);
+      }
+      const poster = config.javPosterBaseUrl + file;
+      if (!dryRun) {
+        // Catches a storage zone that is not the one behind the CDN.
+        const res = await fetch(poster, { method: 'HEAD', signal: AbortSignal.timeout(TIMEOUT) });
+        if (!res.ok) throw new Error(`${poster} -> ${res.status}: is BUNNY_STORAGE_ZONE the zone of that CDN?`);
+        await db.query(`UPDATE jav.jav SET poster = ? WHERE id = ? AND (poster IS NULL OR poster = '')`, [poster, row.id]);
+      }
+      updated++;
+      await log.info(row.code, `${dryRun ? 'would set' : 'set'} the poster ${file} from ${source}`);
+    }
+    await log.finish(codes);
+  } catch (err) {
+    await log.error(err);
+    throw err;
+  }
+  console.log(`${new Date().toISOString()} posters: ${rows.length} missing, ${updated} ${dryRun ? 'to add' : 'added'}`);
+}
+
+module.exports = { fillPosters, storageFolder };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const codes = args.filter(arg => !arg.startsWith('--')).map(arg => arg.toUpperCase());
+  fillPosters({ codes: codes.length ? codes : undefined, dryRun: args.includes('--dry-run') })
+    .catch(err => {
+      console.error(err.message);
+      process.exitCode = 1;
+    })
+    .finally(() => db.close());
+}

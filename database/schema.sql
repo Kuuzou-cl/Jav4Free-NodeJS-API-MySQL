@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS jav_view (
   CONSTRAINT fk_jav_view_jav FOREIGN KEY (jav_id) REFERENCES jav (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- What the scheduled scripts (bunny-sync, jav-metadata) did and what needs a person.
+-- What the scheduled scripts (bunny-sync, jav-metadata, jav-posters) did and what needs a person.
 -- One row per distinct message, see scripts/sync-log.js. Times are UTC on the VPS.
 CREATE TABLE IF NOT EXISTS sync_log (
   id          INT UNSIGNED NOT NULL AUTO_INCREMENT,

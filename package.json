@@ -18,6 +18,7 @@
     "bunny:sync": "node scripts/bunny-sync.js",
     "jav:metadata": "node scripts/jav-metadata.js",
     "jav:english-titles": "node scripts/jav-metadata.js --english-titles",
+    "jav:posters": "node scripts/jav-posters.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

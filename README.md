@@ -54,17 +54,24 @@ has it in English, in hidden and published videos alike. pm2 runs it once a day
 what needs a person: codes r18.dev does not have, idols whose surname it cannot tell apart,
 and videos that present a character as a minor, which get no automatic title or categories.
 
-Both scripts also write to the `jav.sync_log` table. What still needs a person:
+`npm run jav:posters` finds the cover of the videos without `poster` (on DMM, through
+r18.dev), uploads it to Bunny Storage as `javs/start684.jpg` and saves its CDN URL. It also runs
+for each new video and every 6 hours (`pm2 logs "Jav4Free Posters"`), and needs
+`BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_PASSWORD` and `BUNNY_STORAGE_HOST` in
+`/opt/jav4free/.env`. It never changes a poster already set, and a file already in the storage
+with that name is used as it is. The same videos left for manual review get no poster.
+
+These scripts also write to the `jav.sync_log` table. What still needs a person:
 
 ```sql
 SELECT code, level, message, times, updated_at FROM jav.sync_log
 WHERE level <> 'info' AND resolved_at IS NULL ORDER BY code;
 ```
 
-Add the poster, check the rest and publish:
+Check the data and publish (add `poster = 'https://...'` if no cover was found):
 
 ```sql
-UPDATE jav.jav SET poster = 'https://...', hide = 0
+UPDATE jav.jav SET hide = 0
 WHERE code = 'DVAJ-765';
 ```
 

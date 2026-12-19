@@ -117,7 +117,20 @@ function idolFrom(actress) {
 }
 
 /**
- * { title, titleJa, releaseDate, idols, categories, needsReview } for a code, or null if
+ * URLs where the cover may be, best first: the DVD's (1start00684 -> 1start684), then the
+ * digital edition's.
+ */
+function coverUrls({ content_id: contentId, jacket_full_url: digital }) {
+  const [, series, number, suffix] = contentId.match(/^(.*[a-z])(\d+)([a-z]?)$/) || [];
+  const dvd = series && `${series}${String(Number(number)).padStart(3, '0')}${suffix}`;
+  return [
+    dvd && `https://pics.dmm.co.jp/mono/movie/adult/${dvd}/${dvd}pl.jpg`,
+    digital
+  ].filter(Boolean);
+}
+
+/**
+ * { title, titleJa, releaseDate, idols, categories, covers, needsReview } for a code, or null if
  * unknown. `title` is the English title, often missing for some days after the release.
  */
 async function getMetadata(code) {
@@ -136,6 +149,7 @@ async function getMetadata(code) {
     releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(video.release_date || '') ? video.release_date : null,
     idols: (video.actresses || []).map(idolFrom),
     categories: [...new Set(labels.flatMap(label => CATEGORIES[label] || []))],
+    covers: coverUrls(video),
     needsReview
   };
 }

@@ -52,6 +52,8 @@ const config = {
   },
   // Public CDN (Bunny) where idol images live as <base><file name>, e.g. idols/kaede-karen.jpg
   idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/idols/'),
+  // Same for the video covers, e.g. javs/start684.jpg
+  javPosterBaseUrl: withTrailingSlash(env.JAV_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/javs/'),
   listPerPageJavs: 20,
   listPerPageScenes: 20,
   listPerPageIdols: 18
