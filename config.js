@@ -54,6 +54,8 @@ const config = {
   idolPosterBaseUrl: withTrailingSlash(env.IDOL_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/idols/'),
   // Same for the video covers, e.g. javs/start684.jpg
   javPosterBaseUrl: withTrailingSlash(env.JAV_POSTER_BASE_URL || 'https://jav4free-images.b-cdn.net/javs/'),
+  // Same for the preview clips, e.g. preview/DVAJ-762-preview.mp4
+  javPreviewBaseUrl: withTrailingSlash(env.JAV_PREVIEW_BASE_URL || 'https://jav4free-images.b-cdn.net/preview/'),
   // The idol of the videos whose actress is not known. Always last among idols, and no
   // reason to relate two videos.
   unknownIdol: 'Unknown/Amateur',

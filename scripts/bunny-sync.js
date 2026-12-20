@@ -10,12 +10,13 @@
 // key is enough.
 //
 // The code is the video title. New rows are hidden (hide = 1) with `code` and `video`;
-// jav-metadata.js and jav-posters.js then fill in what they can. Set hide = 0 to publish. In existing rows only
+// jav-metadata.js, jav-posters.js and jav-previews.js then fill in what they can. Set hide = 0 to publish. In existing rows only
 // `video` is changed.
 const db = require('../services/db');
 const { STREAM_API, CODE, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
 const { fillMetadata } = require('./jav-metadata');
 const { fillPosters, storageFolder } = require('./jav-posters');
+const { fillPreviews } = require('./jav-previews');
 const { createLog } = require('./sync-log');
 
 const dryRun = process.argv.includes('--dry-run');
@@ -99,7 +100,10 @@ async function run() {
   );
   if (created.length && !dryRun) {
     await fillMetadata({ codes: created });
-    if (storageFolder()) await fillPosters({ codes: created });
+    if (storageFolder()) {
+      await fillPosters({ codes: created });
+      await fillPreviews({ codes: created });
+    }
   }
 }
 

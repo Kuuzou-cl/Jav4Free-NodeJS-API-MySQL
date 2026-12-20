@@ -19,6 +19,7 @@
     "jav:metadata": "node scripts/jav-metadata.js",
     "jav:english-titles": "node scripts/jav-metadata.js --english-titles",
     "jav:posters": "node scripts/jav-posters.js",
+    "jav:previews": "node scripts/jav-previews.js",
     "idol:posters": "node scripts/idol-posters.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },

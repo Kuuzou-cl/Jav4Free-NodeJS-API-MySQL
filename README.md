@@ -77,6 +77,13 @@ for each new video and every 2 hours (`pm2 logs "Jav4Free Posters"`), and needs
 `/opt/jav4free/.env`. It never changes a poster already set, and a file already in the storage
 with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The same videos left for manual review get no poster.
 
+`npm run jav:previews` saves the URL of the preview clip of the videos without `preview`, once the clip is in
+Bunny Storage as `preview/DVAJ-762-preview.mp4`. It runs for each new video and every 2 hours
+(`pm2 logs "Jav4Free Previews"`), with the same storage settings. It does not make nor upload the
+clips. A `preview` already set is never changed. `NULL` is pending; an empty text is "no preview":
+the script leaves it so when the title or the categories present minors, pupils, family or violence
+(the list is in `scripts/jav-previews.js`, apart from `jav.blocked_word`).
+
 `npm run idol:posters` makes the portrait (head and shoulders, 450x600) of the idols without
 `poster`, from the cover of a video where she is the only idol, `Solowork` first. It uploads it as
 `idols/mikami-yua-<hash>.jpg` and runs every 2 hours (`pm2 logs "Jav4Free Idol posters"`), with the same

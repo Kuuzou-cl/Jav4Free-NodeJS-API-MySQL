@@ -32,6 +32,14 @@ module.exports = {
             cron_restart: '27 */2 * * *'
         },
         {
+            // Same, every 2 hours, after the titles: links the preview clips already uploaded.
+            name: 'Jav4Free Previews',
+            script: 'scripts/jav-previews.js',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '37 */2 * * *'
+        },
+        {
             // Same, every 2 hours: makes the portraits of the idols without poster.
             name: 'Jav4Free Idol posters',
             script: 'scripts/idol-posters.js',
