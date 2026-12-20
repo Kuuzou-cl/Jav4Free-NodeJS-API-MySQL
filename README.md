@@ -92,6 +92,18 @@ storage settings. A cover without one clear face is skipped; if none works, or s
 with other idols, the log asks for a person. A poster already set is never changed,
 unless you ask for it: `npm run idol:posters -- --replace "Mikami Yua"`.
 
+To choose the cover yourself, give its code and the name of the idol. It works whether she has a poster
+or not, and also with covers that the automatic one leaves out (several idols, a tilted face):
+
+```bash
+npm run idol:posters -- --from=SSNI-703 "Mikami Yua"
+npm run idol:posters -- --from=SSNI-703 --face=2 "Mikami Yua"   # the second face from the left
+```
+
+If several faces are alike it lists them and changes nothing until you add `--face`. Add `--dry-run` to only
+try it. It prints the previous URL, whose file stays in the storage, in case you want it back. The
+scheduled run does not touch a portrait chosen this way.
+
 ### Blocked words
 
 The `jav.blocked_word` table has the words that leave a video for a person: while its title or its
