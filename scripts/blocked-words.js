@@ -60,7 +60,7 @@ let blocker;
 /** The function of createBlocker for the words and approved codes in the database. */
 function loadBlocker() {
   blocker ??= Promise.all([
-    db.query('SELECT kind, word, allowed FROM jav.blocked_word ORDER BY id'),
+    db.query('SELECT kind, word, allowed FROM jav.blocked_word WHERE only_preview = 0 ORDER BY id'),
     db.query('SELECT code FROM jav.approved_video')
   ]).then(([rows, approved]) => {
     // Without words everything would go through: something is wrong, better to stop.
@@ -70,4 +70,15 @@ function loadBlocker() {
   return blocker;
 }
 
-module.exports = { createBlocker, loadBlocker };
+let previewBlocker;
+
+/** The same for the preview clips: every word of the table, and approved codes do not skip it. */
+function loadPreviewBlocker() {
+  previewBlocker ??= db.query('SELECT kind, word, allowed FROM jav.blocked_word ORDER BY id').then(rows => {
+    if (!rows.some(row => !row.allowed)) throw new Error('jav.blocked_word has no blocked words: apply database/schema.sql');
+    return createBlocker(rows);
+  });
+  return previewBlocker;
+}
+
+module.exports = { createBlocker, loadBlocker, loadPreviewBlocker };

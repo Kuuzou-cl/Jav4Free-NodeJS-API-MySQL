@@ -81,8 +81,9 @@ with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The sa
 Bunny Storage as `preview/DVAJ-762-preview.mp4`. It runs for each new video and every 2 hours
 (`pm2 logs "Jav4Free Previews"`), with the same storage settings. It does not make nor upload the
 clips. A `preview` already set is never changed. `NULL` is pending; an empty text is "no preview":
-the script leaves it so when the title or the categories present minors, pupils, family or violence
-(the list is in `scripts/jav-previews.js`, apart from `jav.blocked_word`).
+the script leaves it so when the title or the categories have a word of `jav.blocked_word` (see below),
+also in the videos of `approved_video`. To review a video again after changing the words, set its
+`preview` to `NULL`.
 
 `npm run idol:posters` makes the portrait (head and shoulders, 450x600) of the idols without
 `poster`, from the cover of a video where she is the only idol, `Solowork` first. It uploads it as
@@ -102,6 +103,7 @@ are the ones that present a character as a minor or a school pupil. The log says
 | `kind` | Where it is looked for: `title_en` (whole words), `title_ja` (anywhere) or `category` (its whole Japanese name) |
 | `word` | Capitals do not matter. In titles `*` is any letters (`teen*`), `?` one character or none, and a space or hyphen also matches the other or nothing |
 | `allowed` | `1` for an exception: `college student` excuses the `student` inside it |
+| `only_preview` | `1` for a word that only leaves the video without preview clip, and does not stop its title, categories or poster. Its categories are the names in `jav.category` |
 
 ```sql
 INSERT INTO jav.blocked_word (kind, word) VALUES ('title_en', 'cheerleader');

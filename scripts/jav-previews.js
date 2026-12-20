@@ -11,38 +11,17 @@ const config = require('../config');
 const db = require('../services/db');
 const { bunnyJson } = require('./bunny');
 const { storageFolder, checkOnCdn } = require('./jav-posters');
+const { loadPreviewBlocker } = require('./blocked-words');
 const { createLog } = require('./sync-log');
 
 const FOLDER = 'preview';
 const fileName = code => `${code}-preview.mp4`;
 
-// Videos that are not promoted with a clip: characters who are, or could be read as, minors or
-// pupils; family; and violence or coercion. It is apart from jav.blocked_word on purpose.
-const EXCLUDED_TITLE = [
-  /\b(?:school\w*|classroom|homeroom|classmates?|class|students?|pupils?|teachers?|tutors?|upperclass\w*|freshm[ae]n|club|coach|teens?|teenage\w*|jk|under-?age\w*|minors?|lolis?|lolita|lita|shota\w*|child\w*|kids?|brats?|bratty|innocent|naive|uniform|cheerleaders?|virgin\w*|youth\w*|tiny|(?:little|small|young) (?:girl|boy|sister|brother|lady)s?)\b/i,
-  /\b(?:step-?\w+|(?:grand)?(?:daughter|son|father|mother|dad|mom)s?|sisters?|brothers?|nieces?|nephews?|uncles?|aunts?|cousins?|incest\w*|family)\b/i,
-  /\b(?:r(?:a|\*+)ped?|raping|rapist|assault\w*|molest\w*|grop\w*|forc(?:ed?|ing)|harass\w*|abus\w*|bull(?:y|ied|ying)|slaves?|drug\w*|aphrodisiacs?|drunk|passe[ds] out|unconscious|asleep|sleep|against her will|crying|blackmail\w*|threat\w*|torture\w*|revenge|punish\w*|confine\w*|defiled?|hypno\w*)\b/i,
-  /女子.?[校高中●○〇]|学生|生徒|教え子|教師|先生|学園|学校|制服|少女|スク水|JK|JC|J系|ロリ|ショタ|幼|部活|青春|処女|童貞/,
-  /義理|義[父母兄姉弟妹娘息]|近親|[父母兄姉弟妹娘姪甥]|息子|叔|伯/,
-  /犯[しさすせ]|レ.?プ|強姦|輪姦|痴漢|無理やり|無理矢理|嫌が|制裁|脅|監禁|凌辱|陵辱|媚薬|睡眠|昏睡|泥酔|奴隷|いいなり|拘束/
-];
-const EXCLUDED_CATEGORIES = new Set([
-  'Abuse', 'Adopted Daughter', 'Bloomers', 'Chikan', 'Confinement', 'Drugged', 'Drunk', 'Female Teacher', 'Forced',
-  'Incest', 'Little Sister', 'Molester', 'Mother', 'School Girls', 'Uniform', 'Very Small Girl'
-]);
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff]/;
 
-// Adults, although they have "student" inside.
-const ADULT_STUDENTS = /\b(?:college|university) students?\b|女子大生|大学生/gi;
-
-/** Why the video gets no preview, or null. */
-function excludedBy(title, categories = []) {
-  const text = title.replace(ADULT_STUDENTS, ' ');
-  for (const regExp of EXCLUDED_TITLE) {
-    const match = text.match(regExp);
-    if (match) return `"${match[0]}" in the title`;
-  }
-  const category = categories.find(name => EXCLUDED_CATEGORIES.has(name));
-  return category ? `category ${category}` : null;
+/** The word of jav.blocked_word that leaves the video without preview, or null. */
+function blockedBy({ code, title, categories }, blocker) {
+  return blocker({ code, categories, [JAPANESE.test(title) ? 'titleJa' : 'titleEn']: title });
 }
 
 /** Saves the missing previews, or only those of the videos in `codes`. */
@@ -60,6 +39,8 @@ async function fillPreviews({ codes, dryRun = false } = {}) {
        WHERE j.preview IS NULL GROUP BY j.id ORDER BY j.id`
     )).filter(row => !only || only.has(row.code));
 
+    const blocker = rows.length ? await loadPreviewBlocker() : null;
+
     // Lower case -> real name: the CDN needs it exactly as it is.
     const clips = new Map(rows.length
       ? (await bunnyJson(storage.url, storage.password)).map(({ ObjectName: name }) => [name.toLowerCase(), name])
@@ -71,10 +52,10 @@ async function fillPreviews({ codes, dryRun = false } = {}) {
         continue;
       }
       const categories = (typeof row.categories === 'string' ? JSON.parse(row.categories) : row.categories).filter(Boolean);
-      const reason = excludedBy(row.title, categories);
-      if (reason) {
+      const word = blockedBy({ ...row, categories }, blocker);
+      if (word) {
         if (!dryRun) await db.query(`UPDATE jav.jav SET preview = '' WHERE id = ? AND preview IS NULL`, [row.id]);
-        await log.info(row.code, `${dryRun ? 'would stay' : 'left'} without preview: ${reason}`);
+        await log.info(row.code, `${dryRun ? 'would stay' : 'left'} without preview: blocked word "${word}"`);
         continue;
       }
       const file = clips.get(fileName(row.code).toLowerCase());
@@ -98,7 +79,7 @@ async function fillPreviews({ codes, dryRun = false } = {}) {
   console.log(`${new Date().toISOString()} previews: ${rows.length} pending, ${updated} ${dryRun ? 'to add' : 'added'}`);
 }
 
-module.exports = { fillPreviews, excludedBy };
+module.exports = { fillPreviews, blockedBy };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

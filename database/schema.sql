@@ -110,11 +110,14 @@ CREATE TABLE IF NOT EXISTS sync_log (
 -- decides (scripts/blocked-words.js). `kind` is where the word is looked for: the English title,
 -- the Japanese title or the Japanese name of a category (whole). `allowed` = 1 is an exception: it
 -- excuses the blocked words inside it, as "college student" does with "student".
+-- `only_preview` = 1 only keeps the video without preview clip (scripts/jav-previews.js); its
+-- categories are the names in `category`.
 CREATE TABLE IF NOT EXISTS blocked_word (
   id      INT UNSIGNED NOT NULL AUTO_INCREMENT,
   kind    ENUM('title_en', 'title_ja', 'category') NOT NULL,
   word    VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   allowed TINYINT(1)   NOT NULL DEFAULT 0,
+  only_preview TINYINT(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uq_blocked_word (kind, word)
 ) ENGINE=InnoDB;
@@ -156,6 +159,79 @@ SELECT * FROM (
     ROW('title_ja', '少女漫画', 1)
 ) AS initial (kind, word, allowed)
 WHERE NOT EXISTS (SELECT 1 FROM blocked_word);
+
+-- For the databases created before the column existed (see `preview` above).
+SET @add_only_preview = IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'jav' AND table_name = 'blocked_word' AND column_name = 'only_preview'),
+  'DO 0',
+  'ALTER TABLE blocked_word ADD COLUMN only_preview TINYINT(1) NOT NULL DEFAULT 0 AFTER allowed'
+);
+PREPARE add_only_preview FROM @add_only_preview;
+EXECUTE add_only_preview;
+DEALLOCATE PREPARE add_only_preview;
+
+-- The words only for the previews, if there are none yet. A word already in the table stays as it is.
+INSERT INTO blocked_word (kind, word, only_preview)
+SELECT kind, word, 1 FROM (
+  VALUES
+    ROW('category', 'Abuse'), ROW('category', 'Adopted Daughter'), ROW('category', 'Bloomers'),
+    ROW('category', 'Chikan'), ROW('category', 'Confinement'), ROW('category', 'Drugged'),
+    ROW('category', 'Drunk'), ROW('category', 'Female Teacher'), ROW('category', 'Forced'),
+    ROW('category', 'Incest'), ROW('category', 'Little Sister'), ROW('category', 'Molester'),
+    ROW('category', 'Mother'), ROW('category', 'School Girls'), ROW('category', 'Uniform'),
+    ROW('category', 'Very Small Girl'), ROW('title_en', 'classroom'), ROW('title_en', 'homeroom'),
+    ROW('title_en', 'classmate'), ROW('title_en', 'classmates'), ROW('title_en', 'class'),
+    ROW('title_en', 'teacher'), ROW('title_en', 'teachers'), ROW('title_en', 'tutor'),
+    ROW('title_en', 'tutors'), ROW('title_en', 'upperclass*'), ROW('title_en', 'club'),
+    ROW('title_en', 'coach'), ROW('title_en', 'teen'), ROW('title_en', 'teens'), ROW('title_en', 'teenage*'),
+    ROW('title_en', 'loli'), ROW('title_en', 'lolis'), ROW('title_en', 'lolita'), ROW('title_en', 'lita'),
+    ROW('title_en', 'brat'), ROW('title_en', 'brats'), ROW('title_en', 'bratty'), ROW('title_en', 'innocent'),
+    ROW('title_en', 'naive'), ROW('title_en', 'uniform'), ROW('title_en', 'cheerleader'),
+    ROW('title_en', 'cheerleaders'), ROW('title_en', 'virgin*'), ROW('title_en', 'youth*'),
+    ROW('title_en', 'tiny'), ROW('title_en', 'young lady'), ROW('title_en', 'young ladies'),
+    ROW('title_en', 'stepsister*'), ROW('title_en', 'stepbrother*'), ROW('title_en', 'stepmother*'),
+    ROW('title_en', 'stepmom*'), ROW('title_en', 'stepfather*'), ROW('title_en', 'stepdad*'),
+    ROW('title_en', 'stepson*'), ROW('title_en', 'stepdaughter*'), ROW('title_en', 'step-sister*'),
+    ROW('title_en', 'step-brother*'), ROW('title_en', 'step-mother*'), ROW('title_en', 'step-mom*'),
+    ROW('title_en', 'step-father*'), ROW('title_en', 'step-dad*'), ROW('title_en', 'step-son*'),
+    ROW('title_en', 'step-daughter*'), ROW('title_en', 'daughter'), ROW('title_en', 'daughters'),
+    ROW('title_en', 'son'), ROW('title_en', 'sons'), ROW('title_en', 'father'), ROW('title_en', 'fathers'),
+    ROW('title_en', 'mother'), ROW('title_en', 'mothers'), ROW('title_en', 'dad'), ROW('title_en', 'mom'),
+    ROW('title_en', 'sister'), ROW('title_en', 'sisters'), ROW('title_en', 'brother'),
+    ROW('title_en', 'brothers'), ROW('title_en', 'grandfather'), ROW('title_en', 'grandmother'),
+    ROW('title_en', 'granddaughter'), ROW('title_en', 'grandson'), ROW('title_en', 'uncle'),
+    ROW('title_en', 'uncles'), ROW('title_en', 'aunt'), ROW('title_en', 'aunts'), ROW('title_en', 'cousin'),
+    ROW('title_en', 'cousins'), ROW('title_en', 'incest*'), ROW('title_en', 'family'), ROW('title_en', 'rape'),
+    ROW('title_en', 'raped'), ROW('title_en', 'rapes'), ROW('title_en', 'raping'), ROW('title_en', 'rapist'),
+    ROW('title_en', 'assault*'), ROW('title_en', 'molest*'), ROW('title_en', 'grope'),
+    ROW('title_en', 'gropes'), ROW('title_en', 'groped'), ROW('title_en', 'groping'), ROW('title_en', 'force'),
+    ROW('title_en', 'forced'), ROW('title_en', 'forcing'), ROW('title_en', 'harass*'),
+    ROW('title_en', 'abus*'), ROW('title_en', 'bully'), ROW('title_en', 'bullied'),
+    ROW('title_en', 'bullying'), ROW('title_en', 'slave'), ROW('title_en', 'slaves'), ROW('title_en', 'drug*'),
+    ROW('title_en', 'aphrodisiac'), ROW('title_en', 'aphrodisiacs'), ROW('title_en', 'drunk'),
+    ROW('title_en', 'unconscious'), ROW('title_en', 'asleep'), ROW('title_en', 'sleep'),
+    ROW('title_en', 'crying'), ROW('title_en', 'blackmail*'), ROW('title_en', 'threat*'),
+    ROW('title_en', 'torture*'), ROW('title_en', 'revenge'), ROW('title_en', 'punish*'),
+    ROW('title_en', 'confine*'), ROW('title_en', 'defile'), ROW('title_en', 'defiled'),
+    ROW('title_en', 'hypno*'), ROW('title_en', 'passed out'), ROW('title_en', 'against her will'),
+    ROW('title_ja', '女子?中'), ROW('title_ja', '教師'), ROW('title_ja', '先生'), ROW('title_ja', '学園'),
+    ROW('title_ja', '学校'), ROW('title_ja', '制服'), ROW('title_ja', '幼'), ROW('title_ja', '部活'),
+    ROW('title_ja', '青春'), ROW('title_ja', '処女'), ROW('title_ja', '童貞'), ROW('title_ja', '義理'),
+    ROW('title_ja', '義父'), ROW('title_ja', '義母'), ROW('title_ja', '義兄'), ROW('title_ja', '義姉'),
+    ROW('title_ja', '義弟'), ROW('title_ja', '義妹'), ROW('title_ja', '義娘'), ROW('title_ja', '義息'),
+    ROW('title_ja', '近親'), ROW('title_ja', '父'), ROW('title_ja', '母'), ROW('title_ja', '兄'),
+    ROW('title_ja', '姉'), ROW('title_ja', '弟'), ROW('title_ja', '妹'), ROW('title_ja', '娘'),
+    ROW('title_ja', '甥'), ROW('title_ja', '息子'), ROW('title_ja', '叔'), ROW('title_ja', '伯'),
+    ROW('title_ja', '犯し'), ROW('title_ja', '犯さ'), ROW('title_ja', '犯す'), ROW('title_ja', '犯せ'),
+    ROW('title_ja', 'レ?プ'), ROW('title_ja', '強姦'), ROW('title_ja', '輪姦'), ROW('title_ja', '痴漢'),
+    ROW('title_ja', '無理やり'), ROW('title_ja', '無理矢理'), ROW('title_ja', '嫌が'), ROW('title_ja', '制裁'),
+    ROW('title_ja', '脅'), ROW('title_ja', '監禁'), ROW('title_ja', '凌辱'), ROW('title_ja', '陵辱'),
+    ROW('title_ja', '媚薬'), ROW('title_ja', '睡眠'), ROW('title_ja', '昏睡'), ROW('title_ja', '泥酔'),
+    ROW('title_ja', '奴隷'), ROW('title_ja', 'いいなり'), ROW('title_ja', '拘束')
+) AS initial (kind, word)
+WHERE NOT EXISTS (SELECT 1 FROM (SELECT only_preview FROM blocked_word) existing WHERE only_preview = 1)
+  AND NOT EXISTS (SELECT 1 FROM (SELECT kind AS k, word AS w FROM blocked_word) same WHERE k = initial.kind AND w = initial.word COLLATE utf8mb4_bin);
 
 -- Videos that a person has reviewed and that skip blocked_word: one row per code.
 CREATE TABLE IF NOT EXISTS approved_video (
