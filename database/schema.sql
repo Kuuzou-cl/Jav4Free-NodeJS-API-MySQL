@@ -36,11 +36,23 @@ CREATE TABLE IF NOT EXISTS jav (
   release_date DATE         NULL,
   video        VARCHAR(500) NULL,
   poster       VARCHAR(500) NULL,
+  preview      VARCHAR(500) NULL, -- URL of the short clip
   hide         TINYINT(1)   NOT NULL DEFAULT 1,
   PRIMARY KEY (id),
   UNIQUE KEY uq_jav_code (code),
   KEY ix_jav_hide_release (hide, release_date)
 ) ENGINE=InnoDB;
+
+-- For the databases created before the column existed (MySQL has no ADD COLUMN IF NOT EXISTS).
+SET @add_preview = IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'jav' AND table_name = 'jav' AND column_name = 'preview'),
+  'DO 0',
+  'ALTER TABLE jav ADD COLUMN preview VARCHAR(500) NULL AFTER poster'
+);
+PREPARE add_preview FROM @add_preview;
+EXECUTE add_preview;
+DEALLOCATE PREPARE add_preview;
 
 -- Codes never contain whitespace ("DVAJ-765 " -> "DVAJ-765"), whoever writes the row.
 CREATE TRIGGER IF NOT EXISTS trg_jav_code_before_insert BEFORE INSERT ON jav
