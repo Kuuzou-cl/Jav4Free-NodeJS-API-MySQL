@@ -135,7 +135,7 @@ WHERE level <> 'info' AND resolved_at IS NULL ORDER BY code;
 ```
 
 `npm run jav:links` checks that the URLs in `video`, `poster` and `preview` answer, in hidden videos too. pm2
-runs it every 6 hours (`pm2 logs "Jav4Free Links"`). It only writes to `sync_log`: one warning for each
+runs it every 2 hours (`pm2 logs "Jav4Free Links"`). It only writes to `sync_log`: one warning for each
 URL that fails, with the column and the error, closed by itself once the URL works again:
 
 ```sql

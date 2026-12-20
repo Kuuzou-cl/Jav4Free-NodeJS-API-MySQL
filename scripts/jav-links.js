@@ -5,7 +5,7 @@
 //   npm run jav:links -- --dry-run           -> only print them
 //   npm run jav:links -- --dry-run DVAJ-762  -> only these codes
 //
-// pm2 runs it every 6 hours. Empty columns are skipped: they are in jav.incomplete_video.
+// pm2 runs it every 2 hours. Empty columns are skipped: they are in jav.incomplete_video.
 const db = require('../services/db');
 const { createLog } = require('./sync-log');
 
