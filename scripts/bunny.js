@@ -8,7 +8,7 @@ const STREAM_API = 'https://video.bunnycdn.com';
 const CODE = /^[A-Z0-9]+(-[A-Z0-9]+)*-\d{2,}[A-Z]?$/;
 // Marks of the subtitled, uncensored or re-encoded versions, after the code. Others, such as
 // "_CD1", stay: they could be different videos.
-const VERSION = /(-\d{2,}[A-Z]?)(-U?C)?(_GG5|_UNCENSORED)?$/;
+const VERSION = /(-\d{2,}[A-Z]?)(-U?C)?(-LTX|_GG5|_UNCENSORED)?$/;
 
 /**
  * Code from a file name or video title: "4k688.com@DVAJ-765.mp4" -> "DVAJ-765",

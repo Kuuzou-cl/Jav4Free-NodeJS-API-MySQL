@@ -44,8 +44,14 @@ subfolders to Bunny. Add `--dry-run` to only list them. Videos uTorrent is still
 left out, with their percentage: it creates them with their final name and size, so the script asks
 uTorrent's own record and checks that all the bytes are on the disk (`scripts/downloads.js`).
 When the uploads end it looks again, and uploads the ones that finished in the meantime. The
-title is the code without the version marks (`gg5.co@MIAA-937-C_GG5.mp4` -> `MIAA-937`). An
-interrupted upload resumes when the command is run again.
+title is the code without the version marks (`gg5.co@MIAA-937-C_GG5.mp4` -> `MIAA-937`). If two
+files have the same code, the largest one is uploaded. An interrupted upload resumes when the
+command is run again.
+
+To move to another Stream library, put its id and key in the `.env` of this computer and of the VPS,
+and run the upload with all the videos: it keeps a separate record for each library
+(`bunny-upload-state-<library id>.json`). `bunny:sync` then changes the link of each video when the
+new one is ready; until then the site plays the old one, so delete the old library only at the end.
 
 `npm run bunny:sync` creates the missing `jav` rows for the videos Bunny has finished
 processing. The video title is the `code`. On the VPS pm2 runs it every 10 minutes

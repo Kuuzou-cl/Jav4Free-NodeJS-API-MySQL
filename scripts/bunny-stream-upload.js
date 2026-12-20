@@ -13,8 +13,8 @@
 //
 // The video title is the code taken from the file name ("4k688.com@DVAJ-765.mp4" -> "DVAJ-765",
 // "gg5.co@MIAA-937-C_GG5.mp4" -> "MIAA-937").
-// Progress is saved in <folder>/bunny-upload-state.json: run the command again after an
-// interruption and it resumes each video where it stopped. Videos already uploaded are skipped,
+// Progress is saved in <folder>/bunny-upload-state-<library id>.json, so each library starts from
+// zero: run the command again after an interruption and it resumes each video where it stopped. Videos already uploaded are skipped,
 // and so are titles that already exist in the library. Nothing is moved or deleted.
 const fs = require('fs');
 const path = require('path');
@@ -153,24 +153,29 @@ async function uploadFile(creds, entry, file, size, onProgress) {
 /** Videos of the folder not uploaded yet: the ones ready, and the others with the reason. */
 function scan(folder, state) {
   const progress = torrentProgress();
-  const ready = [];
+  const ready = new Map();
   const waiting = [];
-  const titles = new Set();
   const files = findVideos(folder);
   for (const file of files) {
     const title = codeFromName(file);
     if (state[title]?.done) {
       continue;
     }
-    const reason = unfinishedReason(file, progress) || (titles.has(title) ? 'another file has the same code' : null);
+    const reason = unfinishedReason(file, progress);
     if (reason) {
       waiting.push({ title, file, reason });
-    } else {
-      titles.add(title);
-      ready.push({ title, file, size: fs.statSync(file).size });
+      continue;
+    }
+    // Two files with the same code: the largest one has the best quality.
+    const video = { title, file, size: fs.statSync(file).size };
+    const other = ready.get(title);
+    const [best, worse] = other && other.size >= video.size ? [other, video] : [video, other];
+    ready.set(title, best);
+    if (worse) {
+      waiting.push({ title, file: worse.file, reason: `same code as ${best.file}` });
     }
   }
-  return { total: files.length, ready, waiting };
+  return { total: files.length, ready: [...ready.values()], waiting };
 }
 
 function printWaiting(waiting) {
@@ -224,13 +229,14 @@ async function run() {
     throw new Error('Usage: npm run bunny:upload -- <folder with videos> [--dry-run]');
   }
 
-  const stateFile = path.join(folder, 'bunny-upload-state.json');
+  const creds = await resolveCredentials();
+  const stateFile = path.join(folder, `bunny-upload-state-${creds.libraryId}.json`);
   const state = loadState(stateFile);
   const save = () => saveState(stateFile, state);
 
   let { total, ready, waiting } = scan(folder, state);
   const totalBytes = ready.reduce((sum, video) => sum + video.size, 0);
-  console.log(`${total} videos found, ${ready.length} to upload (${formatBytes(totalBytes)}).`);
+  console.log(`Library ${creds.libraryId}: ${total} videos found, ${ready.length} to upload (${formatBytes(totalBytes)}).`);
   ready.forEach(({ title, size, file }) => {
     console.log(`  ${title}\t${formatBytes(size)}\t${file}`);
     if (!CODE.test(title)) {
@@ -242,7 +248,6 @@ async function run() {
     return;
   }
 
-  const creds = await resolveCredentials();
   const failed = [];
   let uploaded = 0;
 

@@ -1,5 +1,7 @@
 // Creates the missing `jav` rows for the videos in the Bunny Stream library, and fills in
-// `video` in the rows that have none.
+// `video` in the rows that have none, or that have the video of another library: to move to a new
+// library, upload the videos to it and change the two BUNNY_STREAM_ settings. Each row keeps the
+// old video until the new one is ready.
 //   npm run bunny:sync                -> insert and fill in rows
 //   npm run bunny:sync -- --dry-run   -> only list them
 //
@@ -8,8 +10,8 @@
 // key is enough.
 //
 // The code is the video title. New rows are hidden (hide = 1) with `code` and `video`;
-// jav-metadata.js and jav-posters.js then fill in what they can. Set hide = 0 to publish. In existing rows only an
-// empty `video` is changed.
+// jav-metadata.js and jav-posters.js then fill in what they can. Set hide = 0 to publish. In existing rows only
+// `video` is changed.
 const db = require('../services/db');
 const { STREAM_API, CODE, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
 const { fillMetadata } = require('./jav-metadata');
@@ -36,6 +38,12 @@ async function listVideos({ libraryId, apiKey }) {
   }
 }
 
+/** Whether `url` is a video of another Bunny library. */
+function inOtherLibrary(url, libraryId) {
+  const [, library] = url.match(/mediadelivery\.net\/(?:play|embed)\/(\d+)\//) || [];
+  return Boolean(library) && library !== String(libraryId);
+}
+
 async function run() {
   const creds = await resolveCredentials();
   const videos = await listVideos(creds);
@@ -58,13 +66,16 @@ async function run() {
     }
     const url = `https://player.mediadelivery.net/play/${creds.libraryId}/${video.guid}`;
     if (known.has(code)) {
-      if (!known.get(code)) {
+      const current = known.get(code) || '';
+      if (!current || inOtherLibrary(current, creds.libraryId)) {
         known.set(code, url);
         if (!dryRun) {
-          await db.query("UPDATE jav.jav SET video = ? WHERE code = ? AND (video IS NULL OR video = '')", [url, code]);
+          // Only if nobody has changed it since the SELECT.
+          await db.query("UPDATE jav.jav SET video = ? WHERE code = ? AND COALESCE(video, '') = ?", [url, code, current]);
         }
         filled++;
-        await log.info(code, dryRun ? 'would fill in the video' : 'filled in the video');
+        const change = current ? `video moved to library ${creds.libraryId}, it was ${current}` : 'filled in the video';
+        await log.info(code, dryRun ? `would do: ${change}` : change);
       }
       continue;
     }
