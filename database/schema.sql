@@ -29,6 +29,14 @@ CREATE TABLE IF NOT EXISTS idol (
   UNIQUE KEY uq_idol_name (name)
 ) ENGINE=InnoDB;
 
+-- uq_idol_name ignores case and accents but not spaces: "Mikami  Yua " is saved as "Mikami Yua",
+-- whoever writes the row, so that it cannot be a second idol.
+CREATE TRIGGER IF NOT EXISTS trg_idol_name_before_insert BEFORE INSERT ON idol
+  FOR EACH ROW SET NEW.name = TRIM(REGEXP_REPLACE(NEW.name, '[[:space:]]+', ' '));
+
+CREATE TRIGGER IF NOT EXISTS trg_idol_name_before_update BEFORE UPDATE ON idol
+  FOR EACH ROW SET NEW.name = TRIM(REGEXP_REPLACE(NEW.name, '[[:space:]]+', ' '));
+
 CREATE TABLE IF NOT EXISTS jav (
   id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
   code         VARCHAR(50)  NOT NULL,
