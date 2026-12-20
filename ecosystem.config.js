@@ -57,6 +57,14 @@ module.exports = {
             cron_restart: '37 4 * * *'
         },
         {
+            // Same, every 6 hours: checks that the videos, covers and clips answer.
+            name: 'Jav4Free Links',
+            script: 'scripts/jav-links.js',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '52 */6 * * *'
+        },
+        {
             // Same, once a day (and on every deployment): copies the database.
             name: 'Jav4Free Backup',
             script: 'scripts/db-backup.sh',
