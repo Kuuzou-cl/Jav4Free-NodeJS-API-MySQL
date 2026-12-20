@@ -145,6 +145,20 @@ pm2 start ecosystem.config.js
 `ecosystem.config.js` runs one process per CPU; each process opens up to `DB_POOL_SIZE`
 MySQL connections, so keep `CPUs × DB_POOL_SIZE` under the database's connection limit.
 
+## Backups
+
+pm2 runs `scripts/db-backup.sh` every day at 05:17 UTC and on every deployment
+(`pm2 logs "Jav4Free Backup"`). It leaves a compressed copy of the whole `jav` database in
+`/var/backups/jav4free`, readable only by root, and deletes those older than 30 days once the new
+one is complete. To restore one, which **replaces the current data**:
+
+```bash
+gzip -dc /var/backups/jav4free/jav-<date>.sql.gz | mysql jav
+```
+
+The copies are on the same server: keep another one, and the `.env`, somewhere else. Never in the
+Bunny storage zone, which is public.
+
 ## Deployment (VPS)
 
 The API runs on an Ubuntu VPS in `/opt/jav4free` (pm2, MySQL on the same

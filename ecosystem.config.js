@@ -47,6 +47,15 @@ module.exports = {
             cwd: __dirname,
             autorestart: false,
             cron_restart: '37 4 * * *'
+        },
+        {
+            // Same, once a day (and on every deployment): copies the database.
+            name: 'Jav4Free Backup',
+            script: 'scripts/db-backup.sh',
+            interpreter: 'bash',
+            cwd: __dirname,
+            autorestart: false,
+            cron_restart: '17 5 * * *'
         }
     ]
 }
