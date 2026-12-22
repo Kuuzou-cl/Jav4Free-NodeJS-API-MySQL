@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS jav (
   poster       VARCHAR(500) NULL,
   preview      VARCHAR(500) NULL, -- URL of the short clip
   hide         TINYINT(1)   NOT NULL DEFAULT 1,
+  reviewed     TINYINT(1)   NOT NULL DEFAULT 0, -- 1 = checked by hand in incomplete_video
   PRIMARY KEY (id),
   UNIQUE KEY uq_jav_code (code),
   KEY ix_jav_hide_release (hide, release_date)
@@ -61,6 +62,16 @@ SET @add_preview = IF(
 PREPARE add_preview FROM @add_preview;
 EXECUTE add_preview;
 DEALLOCATE PREPARE add_preview;
+
+SET @add_reviewed = IF(
+  EXISTS (SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'jav' AND table_name = 'jav' AND column_name = 'reviewed'),
+  'DO 0',
+  'ALTER TABLE jav ADD COLUMN reviewed TINYINT(1) NOT NULL DEFAULT 0 AFTER hide'
+);
+PREPARE add_reviewed FROM @add_reviewed;
+EXECUTE add_reviewed;
+DEALLOCATE PREPARE add_reviewed;
 
 -- Codes never contain whitespace ("DVAJ-765 " -> "DVAJ-765"), whoever writes the row.
 CREATE TRIGGER IF NOT EXISTS trg_jav_code_before_insert BEFORE INSERT ON jav
@@ -251,11 +262,11 @@ CREATE TABLE IF NOT EXISTS approved_video (
 -- The videos that still miss something, what and why, to follow them up. It is a view: always up
 -- to date. `reason` and `last_check` come from the open warnings of the scheduled scripts.
 CREATE OR REPLACE VIEW incomplete_video AS
-SELECT v.code, v.status, v.missing,
+SELECT v.code, v.status, v.reviewed, v.missing,
   COALESCE(w.reason, IF(v.missing = 'idol', 'r18.dev does not name the idol', 'waiting for r18.dev')) AS reason,
   w.since, w.last_check
 FROM (
-  SELECT j.code, IF(j.hide, 'hidden', 'published') AS status,
+  SELECT j.code, IF(j.hide, 'hidden', 'published') AS status, j.reviewed,
     CONCAT_WS(', ',
       IF(COALESCE(j.title, '') = '', 'title', NULL),
       IF(j.release_date IS NULL, 'release date', NULL),
