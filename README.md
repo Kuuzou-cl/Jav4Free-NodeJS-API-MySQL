@@ -133,10 +133,12 @@ A change counts from the next run; titles already saved stay as they are. If the
 the scripts stop with an error, and the next deploy fills it in again with the initial words.
 
 The videos that still miss something, with what and why, are in the `jav.incomplete_video` view. It is
-always up to date, and a video leaves it once it is complete:
+always up to date, and a video leaves it once it is complete, or once you mark it as reviewed because
+there is nothing more to add:
 
 ```sql
 SELECT * FROM jav.incomplete_video ORDER BY status, code;
+UPDATE jav.jav SET reviewed = 1 WHERE code = 'DVAJ-762';
 ```
 
 These scripts also write to the `jav.sync_log` table. What still needs a person:

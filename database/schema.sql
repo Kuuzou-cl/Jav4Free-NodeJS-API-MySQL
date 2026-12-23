@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS jav (
   poster       VARCHAR(500) NULL,
   preview      VARCHAR(500) NULL, -- URL of the short clip
   hide         TINYINT(1)   NOT NULL DEFAULT 1,
-  reviewed     TINYINT(1)   NOT NULL DEFAULT 0, -- 1 = checked by hand in incomplete_video
+  reviewed     TINYINT(1)   NOT NULL DEFAULT 0, -- 1 = checked by hand: not in incomplete_video
   PRIMARY KEY (id),
   UNIQUE KEY uq_jav_code (code),
   KEY ix_jav_hide_release (hide, release_date)
@@ -259,8 +259,9 @@ CREATE TABLE IF NOT EXISTS approved_video (
   PRIMARY KEY (code)
 ) ENGINE=InnoDB;
 
--- The videos that still miss something, what and why, to follow them up. It is a view: always up
--- to date. `reason` and `last_check` come from the open warnings of the scheduled scripts.
+-- The videos that still miss something, what and why, to follow them up, without those that a
+-- person has already checked (jav.reviewed = 1). It is a view: always up to date. `reason` and
+-- `last_check` come from the open warnings of the scheduled scripts.
 CREATE OR REPLACE VIEW incomplete_video AS
 SELECT v.code, v.status, v.reviewed, v.missing,
   COALESCE(w.reason, IF(v.missing = 'idol', 'r18.dev does not name the idol', 'waiting for r18.dev')) AS reason,
@@ -276,6 +277,7 @@ FROM (
       IF(COALESCE(j.poster, '') = '', 'poster', NULL)
     ) AS missing
   FROM jav j
+  WHERE j.reviewed = 0
 ) v
 LEFT JOIN (
   SELECT code,
