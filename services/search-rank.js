@@ -2,7 +2,9 @@
 // searchIndex() finds and orders the videos.
 //
 // Every word has to match something in the video: its code, an idol, a category or the title.
-// "mikami creampie" are the Mikami Yua videos in Creampie. If no video has all the words, those
+// "mikami creampie" are the Mikami Yua videos in Creampie. The name of a category counts as one
+// word: "big tits creampie" are two. A search with several categories also returns, after the
+// videos with all the words, those in some of the categories. If no video has all the words, those
 // with most of them are returned instead.
 
 const MAX_WORDS = 10;
@@ -131,6 +133,48 @@ function rank(index, words, min) {
     .sort((a, b) => b.matched - a.matched || b.points - a.points || b.video.date - a.video.date || b.video.id - a.video.id);
 }
 
+/**
+ * The categories by the names that a search can give them: the whole name, each part of
+ * "3P, 4P", and the last word if no other category ends in it ("teacher").
+ */
+function categoryNames(index) {
+  const categories = new Map(index.flatMap(video => video.categories.map(category => [category.id, category])));
+  const names = new Map();
+  const lastWords = new Map();
+  for (const { id, name, text } of categories.values()) {
+    for (const part of [text, ...name.split(',').map(value => singular(normalize(value)))]) names.set(part, id);
+    const last = text.split(' ').pop();
+    lastWords.set(last, lastWords.has(last) ? null : id);
+  }
+  for (const [word, id] of lastWords) {
+    if (id !== null && !names.has(word)) names.set(word, id);
+  }
+  return names;
+}
+
+/** The words with those of a category name joined, and which of them are categories (word -> id). */
+function joinCategories(index, words) {
+  const names = categoryNames(index);
+  const longest = Math.max(1, ...[...names.keys()].map(name => name.split(' ').length));
+  const joined = [];
+  const asked = new Map();
+  for (let i = 0; i < words.length;) {
+    let count = Math.min(longest, words.length - i);
+    let id;
+    for (; count > 0; count--) {
+      const text = words.slice(i, i + count).join(' ');
+      id = names.get(singular(ALIASES[text] || text));
+      if (id !== undefined) break;
+    }
+    count = Math.max(count, 1);
+    const word = words.slice(i, i + count).join(' ');
+    if (id !== undefined) asked.set(word, id);
+    joined.push(word);
+    i += count;
+  }
+  return { words: [...new Set(joined)], asked };
+}
+
 /** Letters to add, remove, replace or swap to turn `a` into `b`. */
 function distance(a, b) {
   const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
@@ -186,34 +230,39 @@ function named(index, field, words, pointsOf) {
 }
 
 /**
- * { videos, idols, categories, partial, corrected } for a search. `partial`: no video has all
- * the words. `corrected`: the search that was made, if a misspelt name was replaced.
+ * { videos, complete, idols, categories, partial, corrected } for a search. `complete`: how many
+ * of the videos, the first ones, have all the words. `partial`: none has. `corrected`: the search
+ * that was made, if a misspelt name was replaced.
  */
 function searchIndex(index, keyword) {
-  let words = [...new Set(String(keyword ?? '').slice(0, MAX_LENGTH).split(/\s+/).map(normalize).filter(Boolean))].slice(0, MAX_WORDS);
+  const split = String(keyword ?? '').slice(0, MAX_LENGTH).split(/\s+/).map(normalize).filter(Boolean).slice(0, MAX_WORDS);
+  let { words, asked } = joinCategories(index, split);
   const meaningful = words.filter(word => !STOP_WORDS.has(word));
   if (meaningful.length) words = meaningful;
-  if (!words.length) return { videos: [], idols: [], categories: [], partial: false, corrected: null };
+  if (!words.length) return { videos: [], complete: 0, idols: [], categories: [], partial: false, corrected: null };
 
   const typed = words;
-  words = words.map(word => correct(index, word));
+  words = words.map(word => asked.has(word) ? word : correct(index, word));
   const corrected = words.some((word, i) => word !== typed[i]) ? words.join(' ') : null;
 
   let found = rank(index, words, words.length);
-  let partial = false;
-  if (!found.length) {
+  const complete = found.length;
+  const several = new Set(asked.values()).size > 1;
+  if (several || !complete) {
     // "SSNI-999" does not exist: the other SSNI videos.
-    const parts = words.flatMap(word => word.split(' ')).filter(word => !STOP_WORDS.has(word));
+    const parts = words.flatMap(word => asked.has(word) ? word : word.split(' ')).filter(word => !STOP_WORDS.has(word));
     if (parts.length > 1) {
-      found = rank(index, parts, 1);
-      partial = found.length > 0;
+      const included = new Set(found.map(({ video }) => video));
+      const inCategory = video => video.categories.some(category => [...asked.keys()].some(word => categoryPoints(category, word)));
+      found = found.concat(rank(index, parts, 1).filter(({ video }) => !included.has(video) && (!several || inCategory(video))));
     }
   }
   return {
     videos: found.map(({ video }) => video),
+    complete,
     idols: named(index, 'idols', words, idolPoints),
     categories: named(index, 'categories', words, categoryPoints),
-    partial,
+    partial: !complete && found.length > 0,
     corrected
   };
 }

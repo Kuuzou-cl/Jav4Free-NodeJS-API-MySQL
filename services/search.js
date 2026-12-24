@@ -32,11 +32,12 @@ function getIndex() {
 }
 
 /**
- * Videos that match every word in their code, idols, categories or title, the best first (see
- * search-rank.js), with the idols and categories that the search names.
+ * Videos that match every word in their code, idols, categories or title, the best first, and after
+ * them those that match some (see search-rank.js; `matchesAll` tells them apart), with the idols
+ * and categories that the search names.
  */
 async function getSearch(keyword = '', page = 1, retry = true) {
-    const { videos, idols, categories, partial, corrected } = searchIndex(await getIndex(), keyword);
+    const { videos, complete, idols, categories, partial, corrected } = searchIndex(await getIndex(), keyword);
 
     const offset = helper.getOffset(page, config.listPerPageScenes);
     const shown = videos.slice(offset, offset + config.listPerPageScenes);
@@ -47,6 +48,7 @@ async function getSearch(keyword = '', page = 1, retry = true) {
         cached = { index: null, expires: 0 };
         return getSearch(keyword, page, false);
     }
+    const completeIds = new Set(videos.slice(0, complete).map(video => video.id));
     const byId = new Map(rows.map(row => [row.id, row]));
 
     const pagesData = helper.getCountPages(page, config.listPerPageScenes, videos.length);
@@ -55,11 +57,13 @@ async function getSearch(keyword = '', page = 1, retry = true) {
         Response:{
             Javs: shown.filter(({ id }) => byId.has(id)).map(video => ({
                 ...byId.get(video.id),
-                idols: video.idols.map(({ id, name }) => ({ id, name }))
+                idols: video.idols.map(({ id, name }) => ({ id, name })),
+                matchesAll: completeIds.has(video.id)
             })),
             Idols: idols,
             Categories: categories,
             total: videos.length,
+            complete,
             partial,
             corrected,
             page: page,
