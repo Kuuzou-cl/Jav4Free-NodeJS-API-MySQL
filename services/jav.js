@@ -3,6 +3,9 @@ const helper = require('../helper');
 const config = require('../config');
 const { CATEGORY_WEIGHTS } = require('./category');
 
+const MAX_HISTORY = 100; // the website keeps no more
+const TASTE_VIDEOS = 20; // the last watched ones say what to recommend
+
 async function attachCardRelations(rows) {
     for (let index = 0; index < rows.length; index++) {
         let rows_categories = await db.query(
@@ -17,6 +20,20 @@ async function attachCardRelations(rows) {
         rows[index].idols = helper.emptyOrRows(rows_idols);
     }
     return rows;
+}
+
+/** Adds all their idols to the videos. */
+async function attachIdols(rows) {
+    const idols = rows.length
+        ? await db.query(
+            'SELECT ji.jav_id, i.id, i.name FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id WHERE ji.jav_id IN (?)',
+            [rows.map(row => row.id)]
+        )
+        : [];
+    return rows.map(row => ({
+        ...row,
+        idols: idols.filter(idol => idol.jav_id === row.id).map(({ id, name }) => ({ id, name }))
+    }));
 }
 
 //v3
@@ -101,19 +118,46 @@ async function getRelatedJavs(code = '', limit = 8) {
         [jav.id, config.unknownIdol, jav.id, jav.id, helper.toInt(limit, 8, 1, 100)]
     );
 
-    const idols = rows.length
-        ? await db.query(
-            'SELECT ji.jav_id, i.id, i.name FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id WHERE ji.jav_id IN (?)',
-            [rows.map(row => row.id)]
-        )
-        : [];
+    return { Response: await attachIdols(rows) };
+}
 
-    return {
-        Response: rows.map(row => ({
-            ...row,
-            idols: idols.filter(idol => idol.jav_id === row.id).map(({ id, name }) => ({ id, name }))
-        }))
-    };
+/**
+ * Videos for someone who watched `history` (ids, the last watched first), without those already
+ * watched: first the ones that share idols and categories with it, then only categories, then
+ * only idols. In each group, the idols and categories watched the most count more.
+ */
+async function getRecommendedJavs(history = [], limit = 5) {
+    const watched = (Array.isArray(history) ? history : [])
+        .map(id => parseInt(id, 10))
+        .filter(Number.isFinite)
+        .slice(0, MAX_HISTORY);
+    if (!watched.length) {
+        return { Response: [] };
+    }
+    const recent = watched.slice(0, TASTE_VIDEOS);
+
+    const rows = await db.query(
+        `SELECT j.* FROM jav.jav j
+        LEFT JOIN (
+            SELECT other.jav_id, COUNT(*) AS shared FROM jav.jav_idol me
+            JOIN jav.jav_idol other ON other.idol_id = me.idol_id JOIN jav.idol i ON i.id = me.idol_id
+            WHERE me.jav_id IN (?) AND i.name <> ? GROUP BY other.jav_id
+        ) idols ON idols.jav_id = j.id
+        LEFT JOIN (
+            SELECT other.jav_id, SUM(w.weight) AS score FROM jav.jav_category me
+            JOIN jav.jav_category other ON other.category_id = me.category_id
+            JOIN ${CATEGORY_WEIGHTS} w ON w.category_id = me.category_id
+            WHERE me.jav_id IN (?) GROUP BY other.jav_id
+        ) categories ON categories.jav_id = j.id
+        WHERE j.hide = 0 AND j.poster IS NOT NULL AND j.title IS NOT NULL AND j.id NOT IN (?)
+            AND (idols.jav_id IS NOT NULL OR categories.jav_id IS NOT NULL)
+        ORDER BY CASE WHEN categories.jav_id IS NULL THEN 3 WHEN idols.jav_id IS NULL THEN 2 ELSE 1 END,
+            COALESCE(idols.shared, 0) DESC, COALESCE(categories.score, 0) DESC, j.release_date DESC, j.id DESC
+        LIMIT ?`,
+        [recent, config.unknownIdol, recent, watched, helper.toInt(limit, 5, 1, 100)]
+    );
+
+    return { Response: await attachIdols(rows) };
 }
 
 /** Everything that has a page of its own, for the website's sitemap. */
@@ -287,6 +331,7 @@ module.exports = {
     getJavByCode,
     getJavByRand,
     getRelatedJavs,
+    getRecommendedJavs,
     addView,
     getSitemap,
     getJavByPage,

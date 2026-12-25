@@ -111,4 +111,14 @@ router.post('/historyJav', async function (req, res, next) {
   }
 });
 
+/* Javs for someone who watched these */
+router.post('/getrecommended', async function (req, res, next) {
+  try {
+    res.json(await javs.getRecommendedJavs(req.body.history, req.body.limit));
+  } catch (err) {
+    console.error(`Error while getting recommended Javs `, err.message);
+    next(err);
+  }
+});
+
 module.exports = router;
