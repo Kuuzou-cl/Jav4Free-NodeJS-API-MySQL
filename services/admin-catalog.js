@@ -102,6 +102,94 @@ async function getJavs({ page, q, sort, filter }) {
   };
 }
 
+/** A video with everything its form needs, or null if it does not exist. */
+async function getJav(id) {
+  const [jav] = await db.query(
+    `SELECT id, code, title, DATE_FORMAT(release_date, '%Y-%m-%d') AS release_date, poster, video, hide FROM jav.jav WHERE id = ?`,
+    [id]
+  );
+  if (!jav) return null;
+
+  const [idols, categories, warnings, allIdols, allCategories] = await Promise.all([
+    db.query('SELECT i.id, i.name FROM jav.jav_idol ji JOIN jav.idol i ON i.id = ji.idol_id WHERE ji.jav_id = ? ORDER BY i.name', [id]),
+    db.query('SELECT c.id, c.name FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id WHERE jc.jav_id = ? ORDER BY c.name', [id]),
+    // What the scheduled scripts left for a person, such as a blocked word in the title.
+    db.query("SELECT message FROM jav.sync_log WHERE code = ? AND level <> 'info' AND resolved_at IS NULL ORDER BY id", [jav.code]),
+    db.query('SELECT id, name FROM jav.idol ORDER BY name'),
+    db.query('SELECT id, name FROM jav.category ORDER BY name')
+  ]);
+  return {
+    Response: {
+      ...jav,
+      idols,
+      categories,
+      warnings: warnings.map(row => row.message),
+      options: { idols: allIdols, categories: allCategories }
+    }
+  };
+}
+
+const invalid = message => Object.assign(new Error(message), { statusCode: 400 });
+
+/** YYYY-MM-DD of a day that exists. */
+function isDate(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+/** The lists that updateJav replaces, by their name in the body. */
+const JAV_LINKS = {
+  idols: { table: 'jav.jav_idol', key: 'idol_id', target: 'jav.idol' },
+  categories: { table: 'jav.jav_category', key: 'category_id', target: 'jav.category' }
+};
+
+/**
+ * Changes a video: only the fields that come in `body`, so that what a scheduled script fills in
+ * meanwhile is kept. `idols` and `categories` are the ids of the whole list. False if there is no such video.
+ */
+async function updateJav(id, body) {
+  const fields = {};
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string' || body.title.trim().length > 500) throw invalid('The title has 500 characters at most');
+    fields.title = body.title.trim() || null;
+  }
+  if (body.release_date !== undefined) {
+    if (body.release_date !== null && !isDate(body.release_date)) throw invalid('The release date is not right');
+    fields.release_date = body.release_date;
+  }
+  if (body.hide !== undefined) {
+    if (typeof body.hide !== 'boolean') throw invalid('hide is true or false');
+    fields.hide = body.hide;
+  }
+  const links = Object.keys(JAV_LINKS).filter(name => body[name] !== undefined);
+  for (const name of links) {
+    if (!Array.isArray(body[name]) || body[name].length > 200 || !body[name].every(value => Number.isInteger(value) && value > 0)) {
+      throw invalid(`${name} is a list of ids`);
+    }
+  }
+
+  return db.transaction(async tx => {
+    const [jav] = await tx.query('SELECT id FROM jav.jav WHERE id = ? FOR UPDATE', [id]);
+    if (!jav) return false;
+    if (Object.keys(fields).length) await tx.query('UPDATE jav.jav SET ? WHERE id = ?', [fields, id]);
+
+    for (const name of links) {
+      const { table, key, target } = JAV_LINKS[name];
+      const ids = [...new Set(body[name])];
+      if (!ids.length) {
+        await tx.query(`DELETE FROM ${table} WHERE jav_id = ?`, [id]);
+        continue;
+      }
+      const [{ found }] = await tx.query(`SELECT COUNT(*) AS found FROM ${target} WHERE id IN (?)`, [ids]);
+      if (found !== ids.length) throw invalid(`Some of the ${name} no longer exist`);
+      await tx.query(`DELETE FROM ${table} WHERE jav_id = ? AND ${key} NOT IN (?)`, [id, ids]);
+      await tx.query(`INSERT IGNORE INTO ${table} (jav_id, ${key}) VALUES ?`, [ids.map(value => [id, value])]);
+    }
+    return true;
+  });
+}
+
 /** Rows of `table` with how many published and hidden videos `join` gives them. */
 async function getNames({ table, join, key, columns, filters }, { page, q, sort, filter }) {
   const { where, params } = searchWords(q, ['t.name']);
@@ -136,6 +224,8 @@ const getIdols = query => getNames({
 module.exports = {
   getSummary,
   getJavs,
+  getJav,
+  updateJav,
   getCategories,
   getIdols,
 }

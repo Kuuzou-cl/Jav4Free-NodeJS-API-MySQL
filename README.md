@@ -34,7 +34,9 @@ tunnel. In DBeaver, enable the connection's SSH tab (root, key file) with host `
 and set the driver property `allowPublicKeyRetrieval` to `true`; without it the login fails
 with "Public Key Retrieval is not allowed" whenever MySQL has restarted.
 
-The catalogue is changed directly in the database: the API only reads it.
+The videos are edited in the website (`/admin`); the rest of the catalogue, directly in the database.
+The scheduled scripts below only fill in what is empty, so they keep what an administrator writes,
+but they also fill in again a title, date, idol or category list left empty.
 
 ### Administrators
 

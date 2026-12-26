@@ -71,4 +71,35 @@ for (const [path, getList] of [['/javs', catalog.getJavs], ['/categories', catal
   });
 }
 
+router.param('id', function(req, res, next, id) {
+  if (!/^[1-9]\d{0,9}$/.test(id)) return res.status(404).json({ message: 'Not found' });
+  next();
+});
+
+router.get('/javs/:id', async function(req, res, next) {
+  try {
+    const jav = await catalog.getJav(Number(req.params.id));
+    if (!jav) return res.status(404).json({ message: 'Not found' });
+    res.json(jav);
+  } catch (err) {
+    console.error(`Error while getting a Jav for the administrator `, err.message);
+    next(err);
+  }
+});
+
+/* Any of JAV_FIELDS; idols and categories are lists of ids */
+const JAV_FIELDS = ['title', 'release_date', 'hide', 'idols', 'categories'];
+
+router.patch('/javs/:id', async function(req, res, next) {
+  try {
+    const id = Number(req.params.id);
+    if (!await catalog.updateJav(id, req.body)) return res.status(404).json({ message: 'Not found' });
+    console.log(`${req.admin.username} changed the Jav ${id}: ${JAV_FIELDS.filter(name => req.body[name] !== undefined).join(', ')}`);
+    res.json(await catalog.getJav(id));
+  } catch (err) {
+    console.error(`Error while changing a Jav `, err.message);
+    next(err);
+  }
+});
+
 module.exports = router;
