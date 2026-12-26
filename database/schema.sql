@@ -259,6 +259,22 @@ CREATE TABLE IF NOT EXISTS approved_video (
   PRIMARY KEY (code)
 ) ENGINE=InnoDB;
 
+-- Former names of the categories and idols renamed by an administrator (services/admin-names.js):
+-- the scheduled scripts take them for the current one instead of creating them again.
+CREATE TABLE IF NOT EXISTS category_alias (
+  name        VARCHAR(100) NOT NULL,
+  category_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (name),
+  CONSTRAINT fk_category_alias_category FOREIGN KEY (category_id) REFERENCES category (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS idol_alias (
+  name    VARCHAR(150) NOT NULL,
+  idol_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (name),
+  CONSTRAINT fk_idol_alias_idol FOREIGN KEY (idol_id) REFERENCES idol (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Who can log in to the website to manage the catalogue (npm run admin:user). services/admin.js
 -- makes the hashes: scrypt for the password, SHA-256 for the token of each session.
 CREATE TABLE IF NOT EXISTS admin_user (

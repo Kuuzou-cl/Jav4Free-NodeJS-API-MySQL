@@ -16,6 +16,7 @@
 // Japanese one, and pm2 runs --english-titles once a day to replace it.
 const config = require('../config');
 const db = require('../services/db');
+const { getAliases } = require('../services/admin-names');
 const { getMetadata } = require('./r18');
 const { createLog } = require('./sync-log');
 
@@ -71,13 +72,13 @@ async function linkUnknown(row, { dryRun, log }) {
   return true;
 }
 
-async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
+async function fillRow(row, data, known, categoryAliases, { dryRun, refreshCategories, log }) {
   const title = !row.title && !data.blockedBy ? data.title || data.titleJa : null;
   const releaseDate = !row.release_date ? data.releaseDate : null;
   const idols = !row.has_idols ? (await resolveIdols(row.code, data.idols, known, log)) || [] : [];
   const current = row.categories || [];
   const categories = (refreshCategories || !current.length) && !data.blockedBy
-    ? data.categories.filter(name => !current.includes(name))
+    ? [...new Set(data.categories.map(name => categoryAliases.get(name) || name))].filter(name => !current.includes(name))
     : [];
   const unknown = !idols.length && await linkUnknown(row, { dryRun, log });
   if (!title && !releaseDate && !idols.length && !categories.length) return unknown;
@@ -105,7 +106,6 @@ async function fillRow(row, data, known, { dryRun, refreshCategories, log }) {
       }
     });
   }
-  for (const name of idols) known.set(compact(name), name);
   await log.info(row.code, `${dryRun ? 'would fill in' : 'filled in'} from ${data.contentId}: ${[
     title && `${title === data.title ? 'title' : 'Japanese title'} "${title.slice(0, 60)}"`,
     releaseDate,
@@ -121,7 +121,6 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
   const only = codes && new Set(codes);
   const rows = (await db.query(VIDEOS, [UNKNOWN_IDOL, UNKNOWN_IDOL]))
     .filter(row => ((refreshCategories && row.hide) || isIncomplete(row)) && (!only || only.has(row.code)));
-  const known = new Map((await db.query('SELECT name FROM jav.idol')).map(({ name }) => [compact(name), name]));
   let updated = 0;
   try {
     for (const row of rows) {
@@ -131,10 +130,16 @@ async function fillMetadata({ codes, dryRun = false, refreshCategories = false }
         if (await linkUnknown(row, { dryRun, log })) updated++;
         continue;
       }
+      // Read for each video: an administrator may rename them during a long run.
+      const known = new Map([
+        ...await getAliases('idols', compact),
+        ...(await db.query('SELECT name FROM jav.idol')).map(({ name }) => [compact(name), name])
+      ]);
+      const categoryAliases = await getAliases('categories');
       if (data.blockedBy && !row.title) {
         await log.warn(row.code, `title and categories left for manual review: blocked word "${data.blockedBy}"`);
       }
-      if (await fillRow(row, data, known, { dryRun, refreshCategories: refreshCategories && row.hide, log })) updated++;
+      if (await fillRow(row, data, known, categoryAliases, { dryRun, refreshCategories: refreshCategories && row.hide, log })) updated++;
       if (!row.title && !data.title && !data.titleJa && !data.blockedBy) {
         await log.warn(row.code, 'r18.dev has no title for it yet: it will be retried');
       }

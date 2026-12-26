@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const admins = require('../services/admin');
 const catalog = require('../services/admin-catalog');
+const names = require('../services/admin-names');
 
 const bearer = req => /^Bearer (\S+)$/.exec(req.get('Authorization') ?? '')?.[1];
 
@@ -101,5 +102,32 @@ router.patch('/javs/:id', async function(req, res, next) {
     next(err);
   }
 });
+
+/* Categories and idols: { name }, and { poster } in idols */
+for (const kind of ['categories', 'idols']) {
+  router.get(`/${kind}/:id`, async function(req, res, next) {
+    try {
+      const item = await names.getItem(kind, Number(req.params.id));
+      if (!item) return res.status(404).json({ message: 'Not found' });
+      res.json(item);
+    } catch (err) {
+      console.error(`Error while getting one of the ${kind} for the administrator `, err.message);
+      next(err);
+    }
+  });
+
+  router.patch(`/${kind}/:id`, async function(req, res, next) {
+    try {
+      const id = Number(req.params.id);
+      if (!await names.updateItem(kind, id, req.body)) return res.status(404).json({ message: 'Not found' });
+      const item = await names.getItem(kind, id);
+      console.log(`${req.admin.username} changed ${id} of the ${kind}: ${item.Response.name}`);
+      res.json(item);
+    } catch (err) {
+      console.error(`Error while changing one of the ${kind} `, err.message);
+      next(err);
+    }
+  });
+}
 
 module.exports = router;

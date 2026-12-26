@@ -1,0 +1,94 @@
+// Categories and idols, as the administrators edit them. The scheduled scripts know them by name:
+// the name that one leaves is kept as an alias, so that they do not create it again.
+const db = require('./db');
+const config = require('../config');
+
+const KINDS = {
+  categories: { table: 'jav.category', aliases: 'jav.category_alias', links: 'jav.jav_category', key: 'category_id', maxLength: 100, poster: false },
+  idols: { table: 'jav.idol', aliases: 'jav.idol_alias', links: 'jav.jav_idol', key: 'idol_id', maxLength: 150, poster: true }
+};
+
+const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+
+// The scripts and the website look for it by this name.
+const hasFixedName = (kind, name) => kind === 'idols' && name === config.unknownIdol;
+
+/** A category or idol with everything its form needs, or null if it does not exist. */
+async function getItem(kind, id) {
+  const { table, aliases, links, key, poster } = KINDS[kind];
+  const [[item], former, [videos]] = await Promise.all([
+    db.query(`SELECT id, name${poster ? ', poster' : ''} FROM ${table} WHERE id = ?`, [id]),
+    db.query(`SELECT name FROM ${aliases} WHERE ${key} = ? ORDER BY name`, [id]),
+    db.query(
+      `SELECT COUNT(IF(j.hide = 0, 1, NULL)) AS published, COUNT(IF(j.hide = 1, 1, NULL)) AS hidden
+      FROM ${links} x JOIN jav.jav j ON j.id = x.jav_id WHERE x.${key} = ?`,
+      [id]
+    )
+  ]);
+  if (!item) return null;
+  return { Response: { ...item, ...videos, aliases: former.map(row => row.name), fixedName: hasFixedName(kind, item.name) } };
+}
+
+function readName(value, maxLength) {
+  const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!name || name.length > maxLength) throw failure(400, `The name has 1 to ${maxLength} characters`);
+  return name;
+}
+
+/** An https address, or null for none. */
+function readPoster(value) {
+  if (value === null || value === '') return null;
+  const url = typeof value === 'string' && value.length <= 500 && URL.canParse(value.trim()) ? new URL(value.trim()) : null;
+  if (url?.protocol !== 'https:' || url.href.length > 500) throw failure(400, 'The portrait is an address that starts with https://');
+  return url.href;
+}
+
+/** Changes the fields that come in `body`: { name, poster } (poster only in idols). False if there is no such item. */
+async function updateItem(kind, id, body) {
+  const { table, aliases, key, maxLength, poster } = KINDS[kind];
+  const fields = {};
+  if (body.name !== undefined) fields.name = readName(body.name, maxLength);
+  if (poster && body.poster !== undefined) fields.poster = readPoster(body.poster);
+
+  try {
+    return await db.transaction(async tx => {
+      const [item] = await tx.query(`SELECT name FROM ${table} WHERE id = ? FOR UPDATE`, [id]);
+      if (!item) return false;
+      const renamed = fields.name !== undefined && fields.name !== item.name;
+      if (renamed && hasFixedName(kind, item.name)) throw failure(400, `${item.name} cannot be renamed`);
+      if (Object.keys(fields).length) await tx.query(`UPDATE ${table} SET ? WHERE id = ?`, [fields, id]);
+      if (!renamed) return true;
+
+      await tx.query(`INSERT INTO ${aliases} (name, ${key}) VALUES (?, ?) ON DUPLICATE KEY UPDATE ${key} = ?`, [item.name, id, id]);
+      // The new name is nobody's former name (nor the same with other capitals).
+      await tx.query(`DELETE FROM ${aliases} WHERE name = ?`, [fields.name]);
+      if (kind === 'categories') {
+        // The categories without preview clip are there by name.
+        await tx.query(
+          "UPDATE IGNORE jav.blocked_word SET word = ? WHERE kind = 'category' AND only_preview = 1 AND word = ?",
+          [fields.name, item.name]
+        );
+      }
+      return true;
+    });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') throw failure(409, `There is already another one called ${fields.name}`);
+    throw err;
+  }
+}
+
+/** Map from the former names that nobody has now, each one through `keyOf`, to the current one. For the scripts. */
+async function getAliases(kind, keyOf = name => name) {
+  const { table, aliases, key } = KINDS[kind];
+  const rows = await db.query(
+    `SELECT a.name AS former, t.name FROM ${aliases} a JOIN ${table} t ON t.id = a.${key}
+    WHERE a.name NOT IN (SELECT name FROM ${table})`
+  );
+  return new Map(rows.map(({ former, name }) => [keyOf(former), name]).filter(([former]) => former));
+}
+
+module.exports = {
+  getItem,
+  updateItem,
+  getAliases,
+}

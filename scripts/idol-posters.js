@@ -55,7 +55,8 @@ const COVERS = `
   WHERE ji.idol_id = ? AND j.poster <> ''
     AND (SELECT COUNT(*) FROM jav.jav_idol other WHERE other.jav_id = j.id) = 1
   ORDER BY EXISTS (SELECT 1 FROM jav.jav_category jc JOIN jav.category c ON c.id = jc.category_id
-    WHERE jc.jav_id = j.id AND c.name = 'Solowork') DESC, j.release_date DESC, j.id DESC`;
+    WHERE jc.jav_id = j.id
+      AND (c.name = 'Solowork' OR c.id IN (SELECT category_id FROM jav.category_alias WHERE name = 'Solowork'))) DESC, j.release_date DESC, j.id DESC`;
 
 const baseName = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
