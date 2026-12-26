@@ -10,6 +10,9 @@ const KINDS = {
 
 const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
+// The error to show if the name is another one's; any other error, as it is.
+const nameTaken = (err, name) => (err.code === 'ER_DUP_ENTRY' ? failure(409, `There is already another one called ${name}`) : err);
+
 // The scripts and the website look for it by this name.
 const hasFixedName = (kind, name) => kind === 'idols' && name === config.unknownIdol;
 
@@ -43,6 +46,21 @@ function readPoster(value) {
   return url.href;
 }
 
+/** Creates a category or idol from { name, poster } (poster only in idols) and returns its id. */
+async function createItem(kind, body) {
+  const { table, aliases, key, maxLength, poster } = KINDS[kind];
+  const fields = { name: readName(body.name, maxLength) };
+  if (poster && body.poster !== undefined) fields.poster = readPoster(body.poster);
+
+  const [renamed] = await db.query(`SELECT t.name FROM ${aliases} a JOIN ${table} t ON t.id = a.${key} WHERE a.name = ?`, [fields.name]);
+  if (renamed && renamed.name !== fields.name) throw failure(409, `${fields.name} is a former name of ${renamed.name}`);
+  try {
+    return (await db.query(`INSERT INTO ${table} SET ?`, [fields])).insertId;
+  } catch (err) {
+    throw nameTaken(err, fields.name);
+  }
+}
+
 /** Changes the fields that come in `body`: { name, poster } (poster only in idols). False if there is no such item. */
 async function updateItem(kind, id, body) {
   const { table, aliases, key, maxLength, poster } = KINDS[kind];
@@ -72,8 +90,7 @@ async function updateItem(kind, id, body) {
       return true;
     });
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') throw failure(409, `There is already another one called ${fields.name}`);
-    throw err;
+    throw nameTaken(err, fields.name);
   }
 }
 
@@ -89,6 +106,7 @@ async function getAliases(kind, keyOf = name => name) {
 
 module.exports = {
   getItem,
+  createItem,
   updateItem,
   getAliases,
 }

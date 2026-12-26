@@ -3,6 +3,7 @@ const router = express.Router();
 const admins = require('../services/admin');
 const catalog = require('../services/admin-catalog');
 const names = require('../services/admin-names');
+const scripts = require('../services/admin-scripts');
 
 const bearer = req => /^Bearer (\S+)$/.exec(req.get('Authorization') ?? '')?.[1];
 
@@ -59,6 +60,11 @@ router.get('/summary', async function(req, res, next) {
   }
 });
 
+/* The scripts that run by themselves */
+router.get('/scripts', function(req, res) {
+  res.json(scripts.getScripts());
+});
+
 /* Lists: ?page=&q=&sort=&filter= */
 for (const [path, getList] of [['/javs', catalog.getJavs], ['/categories', catalog.getCategories], ['/idols', catalog.getIdols]]) {
   router.get(path, async function(req, res, next) {
@@ -105,6 +111,17 @@ router.patch('/javs/:id', async function(req, res, next) {
 
 /* Categories and idols: { name }, and { poster } in idols */
 for (const kind of ['categories', 'idols']) {
+  router.post(`/${kind}`, async function(req, res, next) {
+    try {
+      const item = await names.getItem(kind, await names.createItem(kind, req.body));
+      console.log(`${req.admin.username} created ${item.Response.id} of the ${kind}: ${item.Response.name}`);
+      res.status(201).json(item);
+    } catch (err) {
+      console.error(`Error while creating one of the ${kind} `, err.message);
+      next(err);
+    }
+  });
+
   router.get(`/${kind}/:id`, async function(req, res, next) {
     try {
       const item = await names.getItem(kind, Number(req.params.id));
