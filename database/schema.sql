@@ -259,6 +259,28 @@ CREATE TABLE IF NOT EXISTS approved_video (
   PRIMARY KEY (code)
 ) ENGINE=InnoDB;
 
+-- Who can log in to the website to manage the catalogue (npm run admin:user). services/admin.js
+-- makes the hashes: scrypt for the password, SHA-256 for the token of each session.
+CREATE TABLE IF NOT EXISTS admin_user (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username      VARCHAR(50)  NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_admin_user_username (username)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_session (
+  token_hash    BINARY(32)   NOT NULL,
+  admin_user_id INT UNSIGNED NOT NULL,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at    DATETIME     NOT NULL,
+  PRIMARY KEY (token_hash),
+  KEY ix_admin_session_expires (expires_at),
+  CONSTRAINT fk_admin_session_user FOREIGN KEY (admin_user_id) REFERENCES admin_user (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- The videos that still miss something, what and why, to follow them up, without those that a
 -- person has already checked (jav.reviewed = 1). It is a view: always up to date. `reason` and
 -- `last_check` come from the open warnings of the scheduled scripts.

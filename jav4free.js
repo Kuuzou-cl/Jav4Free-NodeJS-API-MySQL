@@ -7,6 +7,7 @@ const javsRouter = require("./routes/javs");
 const categoriesRouter = require("./routes/categories");
 const idolsRouter = require("./routes/idols");
 const searchesRouter = require("./routes/searches");
+const adminRouter = require("./routes/admin");
 
 const app = express();
 
@@ -39,6 +40,8 @@ app.use("/categories", categoriesRouter);
 app.use("/idols", idolsRouter);
 
 app.use("/search", searchesRouter);
+
+app.use("/admin", adminRouter);
 
 /* Error handler middleware */
 app.use((err, req, res, next) => {

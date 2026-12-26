@@ -21,6 +21,7 @@
     "jav:posters": "node scripts/jav-posters.js",
     "jav:previews": "node scripts/jav-previews.js",
     "jav:links": "node scripts/jav-links.js",
+    "admin:user": "node scripts/admin-user.js",
     "idol:posters": "node scripts/idol-posters.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },

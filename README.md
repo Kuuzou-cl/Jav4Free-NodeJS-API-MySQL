@@ -34,8 +34,22 @@ tunnel. In DBeaver, enable the connection's SSH tab (root, key file) with host `
 and set the driver property `allowPublicKeyRetrieval` to `true`; without it the login fails
 with "Public Key Retrieval is not allowed" whenever MySQL has restarted.
 
-The API is read-only and has no user accounts: the catalogue is changed directly in the
-database.
+The catalogue is changed directly in the database: the API only reads it.
+
+### Administrators
+
+The accounts that log in to the website (`/login`) are in `jav.admin_user`, with the password as a
+hash, and their sessions, which last a week, in `jav.admin_session`. To create one or change its
+password, which also closes its sessions:
+
+```bash
+npm run admin:user     # on the VPS, in /opt/jav4free
+```
+
+To remove one: `DELETE FROM jav.admin_user WHERE username = '...';`
+
+`POST /admin/session` logs in and returns a token. Everything else under `/admin` needs it, in
+`Authorization: Bearer <token>`; new routes go below that check in `routes/admin.js`.
 
 ## New videos (Bunny Stream)
 
