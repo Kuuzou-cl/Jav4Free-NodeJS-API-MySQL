@@ -49,7 +49,8 @@ npm run admin:user     # on the VPS, in /opt/jav4free
 To remove one: `DELETE FROM jav.admin_user WHERE username = '...';`
 
 `POST /admin/session` logs in and returns a token. Everything else under `/admin` needs it, in
-`Authorization: Bearer <token>`; new routes go below that check in `routes/admin.js`.
+`Authorization: Bearer <token>`; new routes go below that check in `routes/admin.js`. Its lists
+(`services/admin-catalog.js`) have the hidden videos too, unlike the rest of the API.
 
 ## New videos (Bunny Stream)
 

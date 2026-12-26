@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const admins = require('../services/admin');
+const catalog = require('../services/admin-catalog');
 
 const bearer = req => /^Bearer (\S+)$/.exec(req.get('Authorization') ?? '')?.[1];
 
@@ -47,5 +48,27 @@ router.delete('/session', async function(req, res, next) {
     next(err);
   }
 });
+
+router.get('/summary', async function(req, res, next) {
+  try {
+    res.json(await catalog.getSummary());
+  } catch (err) {
+    console.error(`Error while getting the summary `, err.message);
+    next(err);
+  }
+});
+
+/* Lists: ?page=&q=&sort=&filter= */
+for (const [path, getList] of [['/javs', catalog.getJavs], ['/categories', catalog.getCategories], ['/idols', catalog.getIdols]]) {
+  router.get(path, async function(req, res, next) {
+    try {
+      const { page, q, sort, filter } = req.query;
+      res.json(await getList({ page, q, sort, filter }));
+    } catch (err) {
+      console.error(`Error while getting ${path} for the administrator `, err.message);
+      next(err);
+    }
+  });
+}
 
 module.exports = router;
