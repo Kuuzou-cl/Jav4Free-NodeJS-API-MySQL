@@ -61,8 +61,13 @@ router.get('/summary', async function(req, res, next) {
 });
 
 /* The scripts that run by themselves */
-router.get('/scripts', function(req, res) {
-  res.json(scripts.getScripts());
+router.get('/scripts', async function(req, res, next) {
+  try {
+    res.json(await scripts.getScripts());
+  } catch (err) {
+    console.error(`Error while getting the scripts `, err.message);
+    next(err);
+  }
 });
 
 /* Lists: ?page=&q=&sort=&filter= */
@@ -129,6 +134,20 @@ for (const kind of ['categories', 'idols']) {
       res.json(item);
     } catch (err) {
       console.error(`Error while getting one of the ${kind} for the administrator `, err.message);
+      next(err);
+    }
+  });
+
+  /* { into: id }: the videos go to the other one, and this one disappears */
+  router.post(`/${kind}/:id/merge`, async function(req, res, next) {
+    try {
+      const id = Number(req.params.id);
+      const merged = await names.mergeItem(kind, id, req.body.into);
+      if (!merged) return res.status(404).json({ message: 'Not found' });
+      console.log(`${req.admin.username} merged ${id} of the ${kind} (${merged.from}) into ${req.body.into} (${merged.into})`);
+      res.json(await names.getItem(kind, req.body.into));
+    } catch (err) {
+      console.error(`Error while merging two of the ${kind} `, err.message);
       next(err);
     }
   });

@@ -34,8 +34,8 @@ tunnel. In DBeaver, enable the connection's SSH tab (root, key file) with host `
 and set the driver property `allowPublicKeyRetrieval` to `true`; without it the login fails
 with "Public Key Retrieval is not allowed" whenever MySQL has restarted.
 
-The videos, categories and idols are edited in the website (`/admin`), which also creates categories
-and idols and describes the scheduled scripts (`services/admin-scripts.js`); the rest, directly in the database.
+The videos, categories and idols are edited in the website (`/admin`), which also creates and
+merges categories and idols and describes the scheduled scripts, with their last run (`services/admin-scripts.js`); the rest, directly in the database.
 Rename a category or idol there and not with SQL: its former name is kept in `category_alias` or
 `idol_alias`, so that the scripts do not create it again and its old address leads to the new one, and in `blocked_word` it changes too.
 The scheduled scripts below only fill in what is empty, so they keep what an administrator writes,

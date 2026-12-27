@@ -19,17 +19,31 @@ const hasFixedName = (kind, name) => kind === 'idols' && name === config.unknown
 /** A category or idol with everything its form needs, or null if it does not exist. */
 async function getItem(kind, id) {
   const { table, aliases, links, key, poster } = KINDS[kind];
-  const [[item], former, [videos]] = await Promise.all([
+  const [[item], former, [videos], others] = await Promise.all([
     db.query(`SELECT id, name${poster ? ', poster' : ''} FROM ${table} WHERE id = ?`, [id]),
     db.query(`SELECT name FROM ${aliases} WHERE ${key} = ? ORDER BY name`, [id]),
     db.query(
       `SELECT COUNT(IF(j.hide = 0, 1, NULL)) AS published, COUNT(IF(j.hide = 1, 1, NULL)) AS hidden
       FROM ${links} x JOIN jav.jav j ON j.id = x.jav_id WHERE x.${key} = ?`,
       [id]
-    )
+    ),
+    db.query(`SELECT id, name FROM ${table} WHERE id <> ? ORDER BY name`, [id])
   ]);
   if (!item) return null;
-  return { Response: { ...item, ...videos, aliases: former.map(row => row.name), fixedName: hasFixedName(kind, item.name) } };
+  return {
+    Response: {
+      ...item,
+      ...videos,
+      aliases: former.map(row => row.name),
+      fixedName: hasFixedName(kind, item.name),
+      mergeOptions: others.filter(other => !hasFixedName(kind, other.name))
+    }
+  };
+}
+
+/** The categories whose videos get no preview clip are in jav.blocked_word by name. */
+async function renameBlockedWord(tx, from, to) {
+  await tx.query("UPDATE IGNORE jav.blocked_word SET word = ? WHERE kind = 'category' AND only_preview = 1 AND word = ?", [to, from]);
 }
 
 function readName(value, maxLength) {
@@ -80,18 +94,41 @@ async function updateItem(kind, id, body) {
       await tx.query(`INSERT INTO ${aliases} (name, ${key}) VALUES (?, ?) ON DUPLICATE KEY UPDATE ${key} = ?`, [item.name, id, id]);
       // The new name is nobody's former name (nor the same with other capitals).
       await tx.query(`DELETE FROM ${aliases} WHERE name = ?`, [fields.name]);
-      if (kind === 'categories') {
-        // The categories without preview clip are there by name.
-        await tx.query(
-          "UPDATE IGNORE jav.blocked_word SET word = ? WHERE kind = 'category' AND only_preview = 1 AND word = ?",
-          [fields.name, item.name]
-        );
-      }
+      if (kind === 'categories') await renameBlockedWord(tx, item.name, fields.name);
       return true;
     });
   } catch (err) {
     throw nameTaken(err, fields.name);
   }
+}
+
+/**
+ * Moves the videos of an item to another one of its kind and deletes it. Its names lead to the
+ * other one from then on. Returns { from, into }, the names, or null if one does not exist.
+ */
+async function mergeItem(kind, id, intoId) {
+  const { table, aliases, links, key, poster } = KINDS[kind];
+  if (!Number.isInteger(intoId) || intoId < 1) throw failure(400, 'Choose the one that stays');
+  if (intoId === id) throw failure(400, 'It cannot be merged into itself');
+
+  return db.transaction(async tx => {
+    const rows = await tx.query(`SELECT * FROM ${table} WHERE id IN (?) ORDER BY id FOR UPDATE`, [[id, intoId]]);
+    const from = rows.find(row => row.id === id);
+    const into = rows.find(row => row.id === intoId);
+    if (!from || !into) return null;
+    for (const { name } of rows) {
+      if (hasFixedName(kind, name)) throw failure(400, `${name} cannot be merged`);
+    }
+
+    // A video may have both already.
+    await tx.query(`INSERT IGNORE INTO ${links} (jav_id, ${key}) SELECT jav_id, ? FROM ${links} WHERE ${key} = ?`, [intoId, id]);
+    await tx.query(`UPDATE ${aliases} SET ${key} = ? WHERE ${key} = ?`, [intoId, id]);
+    if (poster && from.poster && !into.poster) await tx.query(`UPDATE ${table} SET poster = ? WHERE id = ?`, [from.poster, intoId]);
+    if (kind === 'categories') await renameBlockedWord(tx, from.name, into.name);
+    await tx.query(`DELETE FROM ${table} WHERE id = ?`, [id]);
+    await tx.query(`INSERT INTO ${aliases} (name, ${key}) VALUES (?, ?) ON DUPLICATE KEY UPDATE ${key} = ?`, [from.name, intoId, intoId]);
+    return { from: from.name, into: into.name };
+  });
 }
 
 /** Map from the former names that nobody has now, each one through `keyOf`, to the current one. For the scripts. */
@@ -120,6 +157,7 @@ module.exports = {
   getItem,
   createItem,
   updateItem,
+  mergeItem,
   getAliases,
   getCurrentName,
 }
