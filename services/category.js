@@ -1,6 +1,7 @@
 const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
+const { getCurrentName } = require('./admin-names');
 
 // Weight of each category when comparing videos or idols: the fewer videos it has, the more
 // it says about them ("Solowork" is in most of the catalogue, so it counts little).
@@ -42,8 +43,13 @@ async function getCategories() {
     }
 }
 
-/** Videos of a category, optionally only those of one idol, with the idols to filter by. */
+/**
+ * Videos of a category, by its name or a former one, optionally only those of one idol, with the
+ * idols to filter by. `Category` is its current name, null if there is none.
+ */
 async function getJavsByCategories(page = 1, name = '', sort = 'release', idol = '') {
+    const category = await getCurrentName('categories', String(name));
+    name = category ?? name;
     const offset = helper.getOffset(page, config.listPerPageScenes);
     const orderBy = Object.hasOwn(SORTS, sort) ? SORTS[sort] : SORTS.release;
 
@@ -74,6 +80,7 @@ async function getJavsByCategories(page = 1, name = '', sort = 'release', idol =
 
     return {
         Response:{
+            Category: category,
             Javs: helper.emptyOrRows(rows),
             Idols: helper.emptyOrRows(idols),
             total,

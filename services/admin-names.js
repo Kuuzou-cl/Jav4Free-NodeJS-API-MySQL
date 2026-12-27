@@ -104,9 +104,22 @@ async function getAliases(kind, keyOf = name => name) {
   return new Map(rows.map(({ former, name }) => [keyOf(former), name]).filter(([former]) => former));
 }
 
+/** The current name of the category or idol called `name`, now or formerly, or null. For the website. */
+async function getCurrentName(kind, name) {
+  const { table, aliases, key } = KINDS[kind];
+  const [item] = await db.query(
+    `SELECT t.name, 0 AS former FROM ${table} t WHERE t.name = ?
+    UNION ALL SELECT t.name, 1 FROM ${aliases} a JOIN ${table} t ON t.id = a.${key} WHERE a.name = ?
+    ORDER BY former LIMIT 1`,
+    [name, name]
+  );
+  return item?.name ?? null;
+}
+
 module.exports = {
   getItem,
   createItem,
   updateItem,
   getAliases,
+  getCurrentName,
 }

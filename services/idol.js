@@ -1,6 +1,7 @@
 const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
+const { getCurrentName } = require('./admin-names');
 const { CATEGORY_WEIGHTS } = require('./category');
 
 // What `sort` accepts in getbypage.
@@ -91,7 +92,9 @@ async function getRelatedIdols(idolId) {
     );
 }
 
+/** Videos of an idol, by her name or a former one. */
 async function getJavByIdol(page = 1, name = '') {
+    name = await getCurrentName('idols', String(name)) ?? String(name);
     const offset = helper.getOffset(page, config.listPerPageScenes);
 
     const rows = await db.query(
