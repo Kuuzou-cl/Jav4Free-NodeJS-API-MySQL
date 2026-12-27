@@ -55,7 +55,7 @@ router.get('/getsitemap', async function(req, res, next) {
 /* GET Javs by order and page*/
 router.get('/getjavbypage', async function(req, res, next) {
   try {
-    res.json(await javs.getJavByPage(req.query.page, req.query.order, req.query.order2));
+    res.json(await javs.getJavByPage(req.query.page, req.query.order, req.query.order2, req.query));
   } catch (err) {
     console.error(`Error while getting newest Javs `, err.message);
     next(err);

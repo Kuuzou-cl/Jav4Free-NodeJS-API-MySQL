@@ -2,6 +2,7 @@ const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
 const { CATEGORY_WEIGHTS } = require('./category');
+const { getCurrentName } = require('./admin-names');
 
 const MAX_HISTORY = 100; // the website keeps no more
 const TASTE_VIDEOS = 20; // the last watched ones say what to recommend
@@ -181,23 +182,91 @@ async function getSitemap() {
     };
 }
 
-async function getJavByPage(page = 1, order = 'release_date', order2 = 'desc') {
+const MAX_FILTER_CATEGORIES = 5;
+
+/** The filters of the list with the names of now: a category or idol may come by a former one. */
+async function readFilters({ category = [], idol = '', year = '' }) {
+    const asked = [category].flat().map(name => String(name).trim()).filter(Boolean).slice(0, MAX_FILTER_CATEGORIES);
+    const categories = await Promise.all(asked.map(async name => await getCurrentName('categories', name) ?? name));
+    idol = String(idol).trim();
+    return {
+        categories: [...new Set(categories)],
+        idol: idol && (await getCurrentName('idols', idol) ?? idol),
+        year: /^\d{4}$/.test(year) ? Number(year) : null
+    };
+}
+
+/** WHERE of the published videos (`j`) that meet every filter, with its parameters. */
+function whereFilters({ categories = [], idol = '', year = null }) {
+    const conditions = ['j.hide = 0'];
+    const params = [];
+    for (const name of categories) {
+        conditions.push(`EXISTS (SELECT 1 FROM jav.jav_category fc JOIN jav.category f ON f.id = fc.category_id WHERE fc.jav_id = j.id AND f.name = ?)`);
+        params.push(name);
+    }
+    if (idol) {
+        conditions.push(`EXISTS (SELECT 1 FROM jav.jav_idol fi JOIN jav.idol f ON f.id = fi.idol_id WHERE fi.jav_id = j.id AND f.name = ?)`);
+        params.push(idol);
+    }
+    if (year) {
+        conditions.push('j.release_date >= ? AND j.release_date < ?');
+        params.push(`${year}-01-01`, `${year + 1}-01-01`);
+    }
+    return { where: `WHERE ${conditions.join(' AND ')}`, params };
+}
+
+/**
+ * What can be chosen next, with the videos each option would leave: categories to add to those
+ * chosen, and the idols and years to change to.
+ */
+async function getFilterOptions(filters) {
+    const added = whereFilters(filters);
+    const otherIdol = whereFilters({ ...filters, idol: '' });
+    const otherYear = whereFilters({ ...filters, year: null });
+    const [categories, idols, years] = await Promise.all([
+        db.query(
+            `SELECT c.id, c.name, COUNT(*) AS quantity FROM jav.jav j
+            JOIN jav.jav_category jc ON jc.jav_id = j.id JOIN jav.category c ON c.id = jc.category_id
+            ${added.where} GROUP BY c.id ORDER BY c.name`,
+            added.params
+        ),
+        db.query(
+            `SELECT i.id, i.name, COUNT(*) AS quantity FROM jav.jav j
+            JOIN jav.jav_idol ji ON ji.jav_id = j.id JOIN jav.idol i ON i.id = ji.idol_id
+            ${otherIdol.where} GROUP BY i.id ORDER BY i.name = ?, i.name`,
+            [...otherIdol.params, config.unknownIdol]
+        ),
+        db.query(
+            `SELECT YEAR(j.release_date) AS year, COUNT(*) AS quantity FROM jav.jav j
+            ${otherYear.where} AND j.release_date IS NOT NULL GROUP BY year ORDER BY year DESC`,
+            otherYear.params
+        )
+    ]);
+    return { Categories: categories.filter(({ name }) => !filters.categories.includes(name)), Idols: idols, Years: years };
+}
+
+/** All the videos, or those that meet every filter: `category` (one or several), `idol` and `year`. */
+async function getJavByPage(page = 1, order = 'release_date', order2 = 'desc', asked = {}) {
     const offset = helper.getOffset(page, config.listPerPageJavs);
+    const filters = await readFilters(asked);
+    const { where, params } = whereFilters(filters);
 
-    const rows = await db.query(
-        `SELECT * FROM jav.jav j WHERE j.hide = 0 order by ${helper.orderColumn(order, 'release_date')} ${helper.orderDirection(order2)}, j.id DESC LIMIT ?,?`,
-        [offset, config.listPerPageJavs]
-    );
-
-    const [{ total }] = await db.query(
-        `SELECT COUNT(*) AS total FROM jav.jav j WHERE j.hide = 0`
-    );
+    const [rows, [{ total }], options] = await Promise.all([
+        db.query(
+            `SELECT * FROM jav.jav j ${where} order by ${helper.orderColumn(order, 'release_date')} ${helper.orderDirection(order2)}, j.id DESC LIMIT ?,?`,
+            [...params, offset, config.listPerPageJavs]
+        ),
+        db.query(`SELECT COUNT(*) AS total FROM jav.jav j ${where}`, params),
+        getFilterOptions(filters)
+    ]);
 
     const pagesData = helper.getCountPages(page, config.listPerPageJavs, total);
 
     return {
         Response: {
             Javs: helper.emptyOrRows(rows),
+            Filters: filters,
+            ...options,
             total,
             page: page,
             nextPage: pagesData.nextPage,
