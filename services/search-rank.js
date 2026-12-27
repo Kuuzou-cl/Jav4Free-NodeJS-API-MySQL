@@ -267,4 +267,18 @@ function searchIndex(index, keyword) {
   };
 }
 
-module.exports = { buildIndex, searchIndex };
+/**
+ * { videos, idols, categories, total } for a search still being typed: the videos whose code starts
+ * with it, already from two letters, and then those with every word. `total`: how many the whole
+ * search finds.
+ */
+function suggestIndex(index, keyword) {
+  const { videos, complete, idols, categories } = searchIndex(index, keyword);
+  const code = compact(String(keyword ?? '').slice(0, MAX_LENGTH));
+  const byCode = code.length < 2 ? [] : index
+    .filter(video => video.code.startsWith(code) || video.series.startsWith(code))
+    .sort((a, b) => b.date - a.date || b.id - a.id);
+  return { videos: [...new Set([...byCode, ...videos.slice(0, complete)])], idols, categories, total: complete };
+}
+
+module.exports = { buildIndex, searchIndex, suggestIndex };

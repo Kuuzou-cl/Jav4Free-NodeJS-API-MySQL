@@ -1,7 +1,7 @@
 const db = require('./db');
 const helper = require('../helper');
 const config = require('../config');
-const { buildIndex, searchIndex } = require('./search-rank');
+const { buildIndex, searchIndex, suggestIndex } = require('./search-rank');
 
 // Each process keeps the published catalogue in memory, so a change takes up to this long
 // to be found. A video hidden meanwhile is never returned: its row is read again, and if it
@@ -73,6 +73,34 @@ async function getSearch(keyword = '', page = 1, retry = true) {
     }
 }
 
+const MAX_SUGGESTED = 4; // of each kind
+
+/** A few videos, idols and categories for what is being typed in the search box. */
+async function getSuggestions(keyword = '') {
+    const found = suggestIndex(await getIndex(), keyword);
+    const [videos, idols] = await Promise.all([
+        suggested('SELECT id, code, title, poster FROM jav.jav WHERE hide = 0 AND id IN (?)', found.videos),
+        suggested('SELECT id, name, poster FROM jav.idol WHERE id IN (?)', found.idols)
+    ]);
+    return {
+        Response: {
+            Javs: videos,
+            Idols: idols,
+            Categories: found.categories.slice(0, MAX_SUGGESTED),
+            total: found.total
+        }
+    };
+}
+
+/** The rows of the first items, in their order. */
+async function suggested(sql, items) {
+    const ids = items.slice(0, MAX_SUGGESTED).map(({ id }) => id);
+    if (!ids.length) return [];
+    const byId = new Map((await db.query(sql, [ids])).map(row => [row.id, row]));
+    return ids.filter(id => byId.has(id)).map(id => byId.get(id));
+}
+
 module.exports = {
-    getSearch
+    getSearch,
+    getSuggestions
 }
