@@ -82,6 +82,20 @@ router.get('/scripts/:script', async function(req, res, next) {
   }
 });
 
+/* Start one of them now */
+router.post('/scripts/:script/run', async function(req, res, next) {
+  try {
+    const script = await scripts.runScript(req.params.script);
+    if (!script) return res.status(404).json({ message: 'Not found' });
+    if (script === 'running') return res.status(409).json({ message: 'It is already running' });
+    console.log(`${req.admin.username} started ${script.Response.name}`);
+    res.json(script);
+  } catch (err) {
+    console.error(`Error while starting a script `, err.message);
+    next(err);
+  }
+});
+
 /* Lists: ?page=&q=&sort=&filter= */
 for (const [path, getList] of [['/javs', catalog.getJavs], ['/categories', catalog.getCategories], ['/idols', catalog.getIdols]]) {
   router.get(path, async function(req, res, next) {

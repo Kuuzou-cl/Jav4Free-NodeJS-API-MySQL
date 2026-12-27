@@ -1,4 +1,4 @@
-// The scripts that the server runs by itself, for the administrators to read about them. Name,
+// The scripts that the server runs by itself, for the administrators to read about them and start them. Name,
 // path and hours come from ecosystem.config.js; here are the command to run each one by hand and
 // what it does, with the `source` of its errors in jav.sync_log (`log`). A new scheduled script
 // needs its text here.
@@ -6,7 +6,7 @@ const { readFile } = require('fs/promises');
 const path = require('path');
 const { apps } = require('../ecosystem.config');
 const db = require('./db');
-const { getPm2Runs, getStatsBackupRun } = require('./script-runs');
+const { getPm2Runs, getStatsBackupRun, startPm2, startStatsBackup } = require('./script-runs');
 
 const TEXTS = {
   'Jav4Free Bunny sync': {
@@ -130,11 +130,27 @@ async function readCode(file) {
 
 /** One of the scripts with its code (`files`), or null. Only those of the list can be read. */
 async function getScript(id) {
-  const script = (await getScripts()).Response.find(item => item.id === id);
+  const script = await findScript(id);
   return script ? { Response: { ...script, files: await readCode(script.path) } } : null;
+}
+
+const findScript = async id => (await getScripts()).Response.find(item => item.id === id);
+
+/**
+ * Starts one of the scripts now, without waiting for it to finish. Returns it with its new run,
+ * null if there is none with that id, or 'running' if it was already running.
+ */
+async function runScript(id) {
+  const script = await findScript(id);
+  if (!script) return null;
+  if (script.lastRun?.result === 'running') return 'running';
+  if (script.name === STATS_BACKUP.name) await startStatsBackup();
+  else await startPm2(script.name);
+  return { Response: await findScript(id) };
 }
 
 module.exports = {
   getScripts,
   getScript,
+  runScript,
 }

@@ -1,4 +1,4 @@
-// The last run of each scheduled script, as pm2 and systemd know it. Without them (on a
+// The last run of each scheduled script, as pm2 and systemd know it, and how to start one. Without them (on a
 // development computer) there is simply nothing to tell.
 const { execFile } = require('child_process');
 const { promisify } = require('util');
@@ -48,4 +48,17 @@ async function getStatsBackupRun() {
   }
 }
 
-module.exports = { getPm2Runs, getStatsBackupRun, runOfUnit };
+/** Starts a stopped pm2 process now, whatever its hours. It would cut short one that is running. */
+async function startPm2(name) {
+  const shell = process.platform === 'win32';
+  await run('pm2', ['restart', shell ? `"${name}"` : name], { ...OPTIONS, shell });
+}
+
+/** Without waiting for it to finish. If it is running, systemd leaves it as it is. */
+async function startStatsBackup() {
+  await run('systemctl', ['start', '--no-block', STATS_BACKUP], OPTIONS);
+  // systemd takes a moment to tell it as running.
+  await new Promise(resolve => setTimeout(resolve, 500));
+}
+
+module.exports = { getPm2Runs, getStatsBackupRun, startPm2, startStatsBackup, runOfUnit };
