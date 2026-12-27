@@ -2,6 +2,7 @@
 // path and hours come from ecosystem.config.js; here are the command to run each one by hand and
 // what it does, with the `source` of its errors in jav.sync_log (`log`). A new scheduled script
 // needs its text here.
+const { readFile } = require('fs/promises');
 const path = require('path');
 const { apps } = require('../ecosystem.config');
 const db = require('./db');
@@ -59,6 +60,9 @@ const STATS_BACKUP = {
   description: 'Saves a copy of the visit statistics in /var/backups/umami and deletes the copies older than 14 days.'
 };
 
+/** What names a script in an address: "Jav4Free Bunny sync" is bunny-sync. */
+const idOf = name => name.replace(/^Jav4Free /, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
 const twoDigits = number => String(number).padStart(2, '0');
 
 /** A cron expression in words, for the kinds that ecosystem.config.js uses; any other, as it is. */
@@ -89,7 +93,9 @@ async function getScripts() {
     error: run.result === 'failed' ? error : ''
   };
   const scheduled = apps.filter(app => app.cron_restart).map(app => ({
+    id: idOf(app.name),
     name: app.name,
+    args: [app.args ?? []].flat().join(' '),
     path: path.join(app.cwd, app.script),
     folder: app.cwd, // where the command has to be run
     command: TEXTS[app.name]?.command ?? '',
@@ -97,9 +103,38 @@ async function getScripts() {
     description: TEXTS[app.name]?.description ?? '',
     lastRun: lastRun(runs.get(app.name) ?? null, errors.get(TEXTS[app.name]?.log))
   }));
-  return { Response: [...scheduled, { ...STATS_BACKUP, lastRun: lastRun(statsBackupRun) }] };
+  return { Response: [...scheduled, { id: idOf(STATS_BACKUP.name), ...STATS_BACKUP, args: '', lastRun: lastRun(statsBackupRun) }] };
+}
+
+/**
+ * The code in `file` and in the modules of its own folder that it uses, and those that they use:
+ * [{ name, code }], the file itself first. `code` is null if it cannot be read.
+ */
+async function readCode(file) {
+  const files = [];
+  const pending = [file];
+  for (const current of pending) {
+    const code = await readFile(current, 'utf8').catch(err => {
+      console.error(`Error while reading ${current} `, err.code);
+      return null;
+    });
+    files.push({ name: path.basename(current), code });
+    if (path.extname(current) !== '.js') continue;
+    for (const [, name] of (code ?? '').matchAll(/require\('\.\/([\w-]+)'\)/g)) {
+      const used = path.join(path.dirname(file), `${name}.js`);
+      if (!pending.includes(used)) pending.push(used);
+    }
+  }
+  return files;
+}
+
+/** One of the scripts with its code (`files`), or null. Only those of the list can be read. */
+async function getScript(id) {
+  const script = (await getScripts()).Response.find(item => item.id === id);
+  return script ? { Response: { ...script, files: await readCode(script.path) } } : null;
 }
 
 module.exports = {
   getScripts,
+  getScript,
 }

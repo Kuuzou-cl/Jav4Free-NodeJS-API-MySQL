@@ -70,6 +70,18 @@ router.get('/scripts', async function(req, res, next) {
   }
 });
 
+/* One of them, with its code. Not `:id`, which has to be a number (see below) */
+router.get('/scripts/:script', async function(req, res, next) {
+  try {
+    const script = await scripts.getScript(req.params.script);
+    if (!script) return res.status(404).json({ message: 'Not found' });
+    res.json(script);
+  } catch (err) {
+    console.error(`Error while getting a script `, err.message);
+    next(err);
+  }
+});
+
 /* Lists: ?page=&q=&sort=&filter= */
 for (const [path, getList] of [['/javs', catalog.getJavs], ['/categories', catalog.getCategories], ['/idols', catalog.getIdols]]) {
   router.get(path, async function(req, res, next) {
