@@ -177,7 +177,9 @@ SELECT code, message, created_at, updated_at FROM jav.sync_log
 WHERE source = 'links' AND resolved_at IS NULL ORDER BY code;
 ```
 
-Check the data and publish (add `poster = 'https://...'` if no cover was found):
+The overview of the website's `/admin` publishes the number of hidden videos you write, the last added
+first, even if they are incomplete. It skips those with a pending warning of a blocked word: a person
+publishes them one by one. With SQL, check the data and publish (add `poster = 'https://...'` if no cover was found):
 
 ```sql
 UPDATE jav.jav SET hide = 0

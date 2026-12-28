@@ -22,6 +22,11 @@ const NAME_SORTS = {
 const NO_VIDEOS = 'v.published IS NULL';
 const NO_POSTER = "COALESCE(t.poster, '') = ''";
 
+// A blocked word in the title or categories keeps a video for a person (scripts/blocked-words.js),
+// who publishes it from its own page. The preview clips have other words, which do not count here.
+const HELD = `EXISTS (SELECT 1 FROM jav.sync_log l WHERE l.code = j.code AND l.source IN ('metadata', 'posters')
+  AND l.level = 'warning' AND l.resolved_at IS NULL AND l.message LIKE '%: blocked word %')`;
+
 const option = (options, name) => (Object.hasOwn(options, name ?? '') ? options[name] : undefined);
 
 /** Conditions for the words of `q`, in any order: each one in some of the `columns`. */
@@ -48,7 +53,8 @@ async function getPage({ select, from, where, params, orderBy, page }) {
 async function getSummary() {
   const [[javs], [categories], [idols]] = await Promise.all([
     db.query(`SELECT COUNT(*) AS total, COUNT(IF(hide = 0, 1, NULL)) AS published, COUNT(IF(hide = 1, 1, NULL)) AS hidden,
-      (SELECT COUNT(*) FROM jav.incomplete_video) AS incomplete FROM jav.jav`),
+      COUNT(IF(hide = 1 AND ${HELD}, 1, NULL)) AS held,
+      (SELECT COUNT(*) FROM jav.incomplete_video) AS incomplete FROM jav.jav j`),
     db.query(`SELECT COUNT(*) AS total,
       COUNT(IF(NOT EXISTS (SELECT 1 FROM jav.jav_category jc WHERE jc.category_id = c.id), 1, NULL)) AS withoutVideos
       FROM jav.category c`),
@@ -190,6 +196,22 @@ async function updateJav(id, body) {
   });
 }
 
+/**
+ * Publishes `count` hidden videos, the last added first, whatever they miss, except the HELD ones.
+ * Returns the codes of the published ones, which are fewer if there are not so many.
+ */
+async function publishJavs(count) {
+  if (!Number.isSafeInteger(count) || count < 1) throw invalid('count is a whole number from 1');
+  return db.transaction(async tx => {
+    const javs = await tx.query(
+      `SELECT j.id, j.code FROM jav.jav j WHERE j.hide = 1 AND NOT ${HELD} ORDER BY j.id DESC LIMIT ? FOR UPDATE`,
+      [count]
+    );
+    if (javs.length) await tx.query('UPDATE jav.jav SET hide = 0 WHERE id IN (?)', [javs.map(jav => jav.id)]);
+    return javs.map(jav => jav.code);
+  });
+}
+
 /** Rows of `table` with how many published and hidden videos `join` gives them. */
 async function getNames({ table, join, key, columns, filters }, { page, q, sort, filter }) {
   const { where, params } = searchWords(q, ['t.name']);
@@ -226,6 +248,7 @@ module.exports = {
   getJavs,
   getJav,
   updateJav,
+  publishJavs,
   getCategories,
   getIdols,
 }

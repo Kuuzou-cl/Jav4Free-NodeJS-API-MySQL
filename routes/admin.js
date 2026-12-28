@@ -125,6 +125,18 @@ router.get('/javs/:id', async function(req, res, next) {
   }
 });
 
+/* { count }: publishes that many hidden videos */
+router.post('/javs/publish', async function(req, res, next) {
+  try {
+    const codes = await catalog.publishJavs(req.body.count);
+    console.log(`${req.admin.username} published ${codes.length} Javs: ${codes.join(', ')}`);
+    res.json({ Response: { codes, summary: (await catalog.getSummary()).Response } });
+  } catch (err) {
+    console.error(`Error while publishing Javs `, err.message);
+    next(err);
+  }
+});
+
 /* Any of JAV_FIELDS; idols and categories are lists of ids */
 const JAV_FIELDS = ['title', 'release_date', 'hide', 'idols', 'categories'];
 
