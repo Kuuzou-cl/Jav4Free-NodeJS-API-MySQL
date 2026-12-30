@@ -17,8 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-INPUT = Path(r'E:\J4F\Pending')
-OUTPUT = Path(r'E:\J4F\Previews')
+INPUT = Path(r'D:\J4F\Pending')
+OUTPUT = Path(r'D:\J4F\Previews')
 
 CLIPS = 8
 CLIP_SECONDS = 2.5

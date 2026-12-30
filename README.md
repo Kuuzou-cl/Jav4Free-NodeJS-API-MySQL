@@ -59,7 +59,7 @@ To remove one: `DELETE FROM jav.admin_user WHERE username = '...';`
 
 ## New videos (Bunny Stream)
 
-`npm run bunny:upload -- "E:\J4F\Pending"` uploads the videos of a local folder and its
+`npm run bunny:upload -- "D:\J4F\Pending"` uploads the videos of a local folder and its
 subfolders to Bunny. Add `--dry-run` to only list them. Videos uTorrent is still downloading are
 left out, with their percentage: it creates them with their final name and size, so the script asks
 uTorrent's own record and checks that all the bytes are on the disk (`scripts/downloads.js`).

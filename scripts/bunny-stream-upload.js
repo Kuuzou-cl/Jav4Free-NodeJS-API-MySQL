@@ -1,6 +1,6 @@
 // Uploads every finished video in a folder to a Bunny Stream library using resumable (TUS) uploads.
-//   npm run bunny:upload -- "E:\J4F\Pending"
-//   npm run bunny:upload -- "E:\J4F\Pending" --dry-run   -> only lists what would be uploaded
+//   npm run bunny:upload -- "D:\J4F\Pending"
+//   npm run bunny:upload -- "D:\J4F\Pending" --dry-run   -> only lists what would be uploaded
 //
 // Videos still being downloaded are left out, with the reason (see downloads.js). When the
 // uploads end it looks again, and uploads the ones that finished in the meantime.
