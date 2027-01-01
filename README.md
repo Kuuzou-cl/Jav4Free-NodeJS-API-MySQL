@@ -65,8 +65,9 @@ left out, with their percentage: it creates them with their final name and size,
 uTorrent's own record and checks that all the bytes are on the disk (`scripts/downloads.js`).
 When the uploads end it looks again, and uploads the ones that finished in the meantime. The
 After each upload it makes the preview clip (`scripts/jav_preview.py`, which needs Python and ffmpeg) in
-`Previews` and moves the video to `Finished`, both next to that folder, so that you can delete it
-whenever you want. It is moved only if Bunny has received it and the preview exists; otherwise it stays, and the
+`Previews`, uploads it to `preview/` in Bunny Storage and moves the video to `Finished`, so that you can delete it
+whenever you want. Both folders are next to that one. The clips need the `BUNNY_STORAGE_*` settings of
+`jav:posters`: without them they wait in `Previews`, and a later run uploads every one that is missing. The video is moved only if Bunny has received it and the preview exists; otherwise it stays, and the
 next run does what is missing. If the torrent is still in uTorrent, remove it from its list (without
 deleting the data): it no longer finds the file. The
 title is the code without the version marks (`gg5.co@MIAA-937-C_GG5.mp4` -> `MIAA-937`). If two
@@ -105,7 +106,7 @@ with that name (also `START684.JPG` or `START-684.jpg`) is used as it is. The sa
 `npm run jav:previews` saves the URL of the preview clip of the videos without `preview`, once the clip is in
 Bunny Storage as `preview/DVAJ-762-preview.mp4`. It runs for each new video and every 2 hours
 (`pm2 logs "Jav4Free Previews"`), with the same storage settings. It does not make nor upload the
-clips. A `preview` already set is never changed. `NULL` is pending; an empty text is "no preview":
+clips: `bunny:upload` does. A `preview` already set is never changed. `NULL` is pending; an empty text is "no preview":
 the script leaves it so when the title or the categories have a word of `jav.blocked_word` (see below),
 also in the videos of `approved_video`. To review a video again after changing the words, set its
 `preview` to `NULL`.

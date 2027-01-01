@@ -1,6 +1,7 @@
 // Uploads every finished video in a folder to a Bunny Stream library using resumable (TUS) uploads.
 // After each one it makes its preview clip (jav_preview.py) in the "Previews" folder next to that
-// folder, and moves the video to the "Finished" one, also next to it. Nothing is deleted.
+// folder, uploads the clip to Bunny Storage, where jav-previews.js finds it, and moves the video to
+// the "Finished" folder, also next to it. Nothing is deleted.
 //   npm run bunny:upload -- "D:\J4F\Pending"
 //   npm run bunny:upload -- "D:\J4F\Pending" --dry-run   -> only lists what it would do
 //
@@ -9,6 +10,8 @@
 //
 // A video is moved only once Bunny has it and its preview exists. If something fails it stays in
 // the folder, and the next run does what is missing without uploading it again.
+// Every clip of "Previews" that is not in the storage is uploaded too, also those of former runs.
+// One that is already there is never replaced.
 // Needs python, ffmpeg and ffprobe in the PATH.
 //
 // .env:
@@ -16,6 +19,8 @@
 //   BUNNY_STREAM_API_KEY      Stream > your library > API > "API Key"
 //   (or BUNNY_API_KEY, the account key from Account > API: used to look up the library key,
 //    and to list your libraries when BUNNY_STREAM_LIBRARY_ID is missing)
+//   BUNNY_STORAGE_ZONE, BUNNY_STORAGE_PASSWORD and BUNNY_STORAGE_HOST, as in jav-posters.js.
+//     Without them it does everything else, and a later run uploads the clips.
 //
 // The video title is the code taken from the file name ("4k688.com@DVAJ-765.mp4" -> "DVAJ-765",
 // "gg5.co@MIAA-937-C_GG5.mp4" -> "MIAA-937").
@@ -31,11 +36,13 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true
 
 const { VIDEO_EXTENSIONS, STREAM_API, CODE, codeFromName, bunnyJson, resolveCredentials } = require('./bunny');
 const { torrentProgress, unfinishedReason } = require('./downloads');
+const { storageFolder, upload } = require('./jav-posters');
 
 const TUS_ENDPOINT = `${STREAM_API}/tusupload`;
 const CHUNK_SIZE = 64 * 1024 * 1024;
 const MAX_RETRIES = 8;
 const PREVIEW_SCRIPT = path.join(__dirname, 'jav_preview.py');
+const CLIP = /-preview\.mp4$/i;
 // Status of a video in Bunny: 0 is created but without its file.
 const NOT_RECEIVED = 0;
 const BROKEN = new Set([5, 6]); // could not be processed, or uploaded
@@ -174,9 +181,10 @@ function scan(folder, state) {
   for (const file of files) {
     const title = codeFromName(file);
     const done = state[title]?.done;
-    // By its name only: the folder may have been in another drive.
-    if (done && path.win32.basename(state[title].file) !== path.basename(file)) {
-      waiting.push({ title, file, reason: `already uploaded from another file, ${state[title].file}` });
+    // By its name only: the folder may have been in another drive. The oldest entries do not have it.
+    const source = state[title]?.file;
+    if (done && (!source || path.win32.basename(source) !== path.basename(file))) {
+      waiting.push({ title, file, reason: `already uploaded ${source ? `from another file, ${source}` : 'before, maybe from another file'}` });
       continue;
     }
     const reason = unfinishedReason(file, progress);
@@ -266,6 +274,51 @@ function makePreview({ title, file }, previews) {
   }
 }
 
+/**
+ * The storage folder of the clips, with the names it already has in lower case, or null, saying why,
+ * if they cannot be uploaded: the rest of the work does not depend on it.
+ */
+async function openStorage() {
+  const storage = storageFolder('preview');
+  if (!storage) {
+    console.warn('WARNING: the previews will not be uploaded: set BUNNY_STORAGE_ZONE, BUNNY_STORAGE_PASSWORD and BUNNY_STORAGE_HOST in .env');
+    return null;
+  }
+  try {
+    const files = await bunnyJson(storage.url, storage.password);
+    return { ...storage, names: new Set(files.map(({ ObjectName: name }) => name.toLowerCase())) };
+  } catch (err) {
+    console.warn(`WARNING: the previews will not be uploaded, Bunny Storage does not answer: ${err.message}`);
+    return null;
+  }
+}
+
+/** Clips of the folder that are not in the storage. */
+function clipsToUpload(storage, previews) {
+  if (!storage || !fs.existsSync(previews)) {
+    return [];
+  }
+  return fs.readdirSync(previews).filter(name => CLIP.test(name) && !name.startsWith('.') && !storage.names.has(name.toLowerCase()));
+}
+
+/** Uploads the clips that are missing. Returns how many, and the names of those that failed. */
+async function uploadClips(storage, previews) {
+  let count = 0;
+  const failed = [];
+  for (const name of clipsToUpload(storage, previews)) {
+    try {
+      await upload(storage, encodeURIComponent(name), fs.readFileSync(path.join(previews, name)));
+      storage.names.add(name.toLowerCase());
+      count++;
+      console.log(`  ${name} uploaded to Bunny Storage`);
+    } catch (err) {
+      console.error(`  ${name} NOT uploaded to Bunny Storage: ${err.message}`);
+      failed.push(name);
+    }
+  }
+  return { count, failed };
+}
+
 /** Fails unless Bunny has the whole file, because the local one may be deleted later. */
 async function checkReceived(creds, videoId) {
   for (let attempt = 1; ; attempt++) {
@@ -336,19 +389,31 @@ async function run() {
     console.log(`  ${pending.map(video => video.title).join(', ')}`);
   }
   printWaiting(waiting);
-  if (dryRun || !(ready.length || pending.length)) {
+  const storage = await openStorage();
+  const clips = clipsToUpload(storage, previews);
+  if (clips.length) {
+    console.log(`Previews to upload to Bunny Storage (${clips.length}):\n  ${clips.join(', ')}`);
+  }
+  if (dryRun || !(ready.length || pending.length || clips.length)) {
     return;
   }
-  checkTools();
+  if (ready.length || pending.length) {
+    checkTools();
+  }
 
   const failed = [];
   const unfinished = []; // uploaded, but without preview or not moved
   let uploaded = 0;
   let moved = 0;
+  let { count: clipCount, failed: clipsFailed } = await uploadClips(storage, previews);
 
   const finish = async (video, label) => {
     try {
       makePreview(video, previews);
+      // It tries again those that failed before. It does not stop the video: the clip stays in its folder.
+      const result = await uploadClips(storage, previews);
+      clipCount += result.count;
+      clipsFailed = result.failed;
       await checkReceived(creds, state[video.title].videoId);
       moveVideo(video.file, folder, finished);
       moved++;
@@ -385,13 +450,16 @@ async function run() {
     }
   }
 
-  console.log(`\nDone. ${uploaded} uploaded, ${moved} moved, ${failed.length} failed${failed.length ? `: ${failed.join(', ')}` : ''}.`);
+  console.log(`\nDone. ${uploaded} uploaded, ${clipCount} previews uploaded, ${moved} moved, ${failed.length} failed${failed.length ? `: ${failed.join(', ')}` : ''}.`);
   if (unfinished.length) {
     console.log(`Uploaded, but still in the folder (run it again to finish them): ${unfinished.join(', ')}`);
   }
+  if (clipsFailed.length) {
+    console.log(`Previews not uploaded (the next run tries again): ${clipsFailed.join(', ')}`);
+  }
   printWaiting(waiting);
   console.log(`Video ids saved in ${stateFile}`);
-  if (failed.length || unfinished.length) {
+  if (failed.length || unfinished.length || clipsFailed.length) {
     process.exitCode = 1;
   }
 }
