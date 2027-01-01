@@ -1,7 +1,7 @@
 // Uploads every finished video in a folder to a Bunny Stream library using resumable (TUS) uploads.
 // After each one it makes its preview clip (jav_preview.py) in the "Previews" folder next to that
 // folder, uploads the clip to Bunny Storage, where jav-previews.js finds it, and moves the video to
-// the "Finished" folder, also next to it. Nothing is deleted.
+// the folder of BUNNY_FINISHED_DIR, which can be in another drive. Nothing else is deleted.
 //   npm run bunny:upload -- "D:\J4F\Pending"
 //   npm run bunny:upload -- "D:\J4F\Pending" --dry-run   -> only lists what it would do
 //
@@ -21,6 +21,7 @@
 //    and to list your libraries when BUNNY_STREAM_LIBRARY_ID is missing)
 //   BUNNY_STORAGE_ZONE, BUNNY_STORAGE_PASSWORD and BUNNY_STORAGE_HOST, as in jav-posters.js.
 //     Without them it does everything else, and a later run uploads the clips.
+//   BUNNY_FINISHED_DIR        where the videos go when they are done ("Finished", next to the folder, if empty)
 //
 // The video title is the code taken from the file name ("4k688.com@DVAJ-765.mp4" -> "DVAJ-765",
 // "gg5.co@MIAA-937-C_GG5.mp4" -> "MIAA-937").
@@ -336,6 +337,33 @@ async function checkReceived(creds, videoId) {
   }
 }
 
+const IN_USE = new Set(['EBUSY', 'EPERM', 'EACCES']);
+
+/**
+ * Moves a file to another drive, where it cannot be just renamed. The original is deleted only when
+ * the copy is whole, and the copy has another name until then, so an interrupted one is not taken for good.
+ */
+function moveToOtherDrive(file, target) {
+  const partial = `${target}.part`;
+  fs.renameSync(file, file); // fails if another program is using it, before copying several GB
+  try {
+    fs.copyFileSync(file, partial);
+    if (fs.statSync(partial).size !== fs.statSync(file).size) {
+      throw new Error(`not moved: the copy in ${path.dirname(target)} is not complete`);
+    }
+    fs.renameSync(partial, target);
+  } catch (err) {
+    fs.rmSync(partial, { force: true });
+    throw err.code === 'ENOSPC' ? new Error(`not moved: no space left in ${path.dirname(target)}`) : err;
+  }
+  try {
+    fs.unlinkSync(file);
+  } catch (err) {
+    fs.rmSync(target, { force: true }); // the original stays, and the next run copies it again
+    throw err;
+  }
+}
+
 /** Moves the video out of `folder`, and removes its own subfolder if it is left empty. */
 function moveVideo(file, folder, finished) {
   const target = path.join(finished, path.basename(file));
@@ -344,9 +372,16 @@ function moveVideo(file, folder, finished) {
   }
   fs.mkdirSync(finished, { recursive: true });
   try {
-    fs.renameSync(file, target);
+    try {
+      fs.renameSync(file, target);
+    } catch (err) {
+      if (err.code !== 'EXDEV') {
+        throw err;
+      }
+      moveToOtherDrive(file, target);
+    }
   } catch (err) {
-    if (['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) {
+    if (IN_USE.has(err.code)) {
       throw new Error('not moved: another program is using it (uTorrent, while it shares it?)');
     }
     throw err;
@@ -373,7 +408,10 @@ async function run() {
   const state = loadState(stateFile);
   const save = () => saveState(stateFile, state);
   const previews = path.join(path.resolve(folder), '..', 'Previews');
-  const finished = path.join(path.resolve(folder), '..', 'Finished');
+  const finished = path.resolve(process.env.BUNNY_FINISHED_DIR?.trim() || path.join(folder, '..', 'Finished'));
+  if (!fs.existsSync(path.parse(finished).root)) {
+    throw new Error(`The drive of ${finished} is not connected (BUNNY_FINISHED_DIR in .env). Nothing was uploaded.`);
+  }
 
   let { total, ready, uploaded: pending, waiting } = scan(folder, state);
   const totalBytes = ready.reduce((sum, video) => sum + video.size, 0);
@@ -415,6 +453,7 @@ async function run() {
       clipCount += result.count;
       clipsFailed = result.failed;
       await checkReceived(creds, state[video.title].videoId);
+      console.log(`${label}: moving to ${finished}...`);
       moveVideo(video.file, folder, finished);
       moved++;
       console.log(`${label}: preview ready, video moved to ${finished}`);

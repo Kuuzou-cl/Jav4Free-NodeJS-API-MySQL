@@ -63,10 +63,11 @@ To remove one: `DELETE FROM jav.admin_user WHERE username = '...';`
 subfolders to Bunny. Add `--dry-run` to only list them. Videos uTorrent is still downloading are
 left out, with their percentage: it creates them with their final name and size, so the script asks
 uTorrent's own record and checks that all the bytes are on the disk (`scripts/downloads.js`).
-When the uploads end it looks again, and uploads the ones that finished in the meantime. The
+When the uploads end it looks again, and uploads the ones that finished in the meantime.
 After each upload it makes the preview clip (`scripts/jav_preview.py`, which needs Python and ffmpeg) in
-`Previews`, uploads it to `preview/` in Bunny Storage and moves the video to `Finished`, so that you can delete it
-whenever you want. Both folders are next to that one. The clips need the `BUNNY_STORAGE_*` settings of
+`Previews`, uploads it to `preview/` in Bunny Storage and moves the video to the folder of
+`BUNNY_FINISHED_DIR`, so that you can delete it whenever you want. It can be in another drive: the original is deleted
+only when the copy is complete. Without that setting it is `Finished`, which like `Previews` is next to that one. The clips need the `BUNNY_STORAGE_*` settings of
 `jav:posters`: without them they wait in `Previews`, and a later run uploads every one that is missing. The video is moved only if Bunny has received it and the preview exists; otherwise it stays, and the
 next run does what is missing. If the torrent is still in uTorrent, remove it from its list (without
 deleting the data): it no longer finds the file. The
