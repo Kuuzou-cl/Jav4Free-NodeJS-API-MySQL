@@ -167,6 +167,9 @@ SELECT * FROM jav.incomplete_video ORDER BY status, code;
 UPDATE jav.jav SET reviewed = 1 WHERE code = 'DVAJ-762';
 ```
 
+The overview of the website's `/admin` has a button that marks them all at once, hidden ones too. The
+scripts go on completing them, and the videos added later start as not reviewed.
+
 These scripts also write to the `jav.sync_log` table. What still needs a person:
 
 ```sql

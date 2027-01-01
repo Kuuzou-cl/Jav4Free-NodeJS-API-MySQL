@@ -53,7 +53,7 @@ async function getPage({ select, from, where, params, orderBy, page }) {
 async function getSummary() {
   const [[javs], [categories], [idols]] = await Promise.all([
     db.query(`SELECT COUNT(*) AS total, COUNT(IF(hide = 0, 1, NULL)) AS published, COUNT(IF(hide = 1, 1, NULL)) AS hidden,
-      COUNT(IF(hide = 1 AND ${HELD}, 1, NULL)) AS held,
+      COUNT(IF(hide = 1 AND ${HELD}, 1, NULL)) AS held, COUNT(IF(reviewed = 0, 1, NULL)) AS unreviewed,
       (SELECT COUNT(*) FROM jav.incomplete_video) AS incomplete FROM jav.jav j`),
     db.query(`SELECT COUNT(*) AS total,
       COUNT(IF(NOT EXISTS (SELECT 1 FROM jav.jav_category jc WHERE jc.category_id = c.id), 1, NULL)) AS withoutVideos
@@ -212,6 +212,11 @@ async function publishJavs(count) {
   });
 }
 
+/** Marks every video as reviewed, hidden ones too: they leave jav.incomplete_video. Returns how many were not. */
+async function reviewJavs() {
+  return (await db.query('UPDATE jav.jav SET reviewed = 1 WHERE reviewed = 0')).affectedRows;
+}
+
 /** Rows of `table` with how many published and hidden videos `join` gives them. */
 async function getNames({ table, join, key, columns, filters }, { page, q, sort, filter }) {
   const { where, params } = searchWords(q, ['t.name']);
@@ -249,6 +254,7 @@ module.exports = {
   getJav,
   updateJav,
   publishJavs,
+  reviewJavs,
   getCategories,
   getIdols,
 }

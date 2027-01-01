@@ -137,6 +137,18 @@ router.post('/javs/publish', async function(req, res, next) {
   }
 });
 
+/* Marks every video as reviewed */
+router.post('/javs/review', async function(req, res, next) {
+  try {
+    const count = await catalog.reviewJavs();
+    console.log(`${req.admin.username} marked ${count} Javs as reviewed`);
+    res.json({ Response: { count, summary: (await catalog.getSummary()).Response } });
+  } catch (err) {
+    console.error(`Error while marking the Javs as reviewed `, err.message);
+    next(err);
+  }
+});
+
 /* Any of JAV_FIELDS; idols and categories are lists of ids */
 const JAV_FIELDS = ['title', 'release_date', 'hide', 'idols', 'categories'];
 
