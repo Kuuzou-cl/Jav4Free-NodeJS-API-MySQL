@@ -64,6 +64,11 @@ subfolders to Bunny. Add `--dry-run` to only list them. Videos uTorrent is still
 left out, with their percentage: it creates them with their final name and size, so the script asks
 uTorrent's own record and checks that all the bytes are on the disk (`scripts/downloads.js`).
 When the uploads end it looks again, and uploads the ones that finished in the meantime. The
+After each upload it makes the preview clip (`scripts/jav_preview.py`, which needs Python and ffmpeg) in
+`Previews` and moves the video to `Finished`, both next to that folder, so that you can delete it
+whenever you want. It is moved only if Bunny has received it and the preview exists; otherwise it stays, and the
+next run does what is missing. If the torrent is still in uTorrent, remove it from its list (without
+deleting the data): it no longer finds the file. The
 title is the code without the version marks (`gg5.co@MIAA-937-C_GG5.mp4` -> `MIAA-937`). If two
 files have the same code, the largest one is uploaded. An interrupted upload resumes when the
 command is run again.

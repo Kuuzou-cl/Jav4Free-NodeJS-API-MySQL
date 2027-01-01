@@ -1,9 +1,15 @@
 // Uploads every finished video in a folder to a Bunny Stream library using resumable (TUS) uploads.
+// After each one it makes its preview clip (jav_preview.py) in the "Previews" folder next to that
+// folder, and moves the video to the "Finished" one, also next to it. Nothing is deleted.
 //   npm run bunny:upload -- "D:\J4F\Pending"
-//   npm run bunny:upload -- "D:\J4F\Pending" --dry-run   -> only lists what would be uploaded
+//   npm run bunny:upload -- "D:\J4F\Pending" --dry-run   -> only lists what it would do
 //
 // Videos still being downloaded are left out, with the reason (see downloads.js). When the
 // uploads end it looks again, and uploads the ones that finished in the meantime.
+//
+// A video is moved only once Bunny has it and its preview exists. If something fails it stays in
+// the folder, and the next run does what is missing without uploading it again.
+// Needs python, ffmpeg and ffprobe in the PATH.
 //
 // .env:
 //   BUNNY_STREAM_LIBRARY_ID   Stream > your library > API > "Video Library ID"
@@ -15,10 +21,11 @@
 // "gg5.co@MIAA-937-C_GG5.mp4" -> "MIAA-937").
 // Progress is saved in <folder>/bunny-upload-state-<library id>.json, so each library starts from
 // zero: run the command again after an interruption and it resumes each video where it stopped. Videos already uploaded are skipped,
-// and so are titles that already exist in the library. Nothing is moved or deleted.
+// and so are titles that already exist in the library.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
@@ -28,6 +35,10 @@ const { torrentProgress, unfinishedReason } = require('./downloads');
 const TUS_ENDPOINT = `${STREAM_API}/tusupload`;
 const CHUNK_SIZE = 64 * 1024 * 1024;
 const MAX_RETRIES = 8;
+const PREVIEW_SCRIPT = path.join(__dirname, 'jav_preview.py');
+// Status of a video in Bunny: 0 is created but without its file.
+const NOT_RECEIVED = 0;
+const BROKEN = new Set([5, 6]); // could not be processed, or uploaded
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -150,15 +161,22 @@ async function uploadFile(creds, entry, file, size, onProgress) {
   }
 }
 
-/** Videos of the folder not uploaded yet: the ones ready, and the others with the reason. */
+/**
+ * Videos of the folder: the ones ready to upload, the ones uploaded that still have to get their
+ * preview or be moved, and the others with the reason.
+ */
 function scan(folder, state) {
   const progress = torrentProgress();
   const ready = new Map();
+  const uploaded = new Map();
   const waiting = [];
   const files = findVideos(folder);
   for (const file of files) {
     const title = codeFromName(file);
-    if (state[title]?.done) {
+    const done = state[title]?.done;
+    // By its name only: the folder may have been in another drive.
+    if (done && path.win32.basename(state[title].file) !== path.basename(file)) {
+      waiting.push({ title, file, reason: `already uploaded from another file, ${state[title].file}` });
       continue;
     }
     const reason = unfinishedReason(file, progress);
@@ -168,14 +186,15 @@ function scan(folder, state) {
     }
     // Two files with the same code: the largest one has the best quality.
     const video = { title, file, size: fs.statSync(file).size };
-    const other = ready.get(title);
+    const list = done ? uploaded : ready;
+    const other = list.get(title);
     const [best, worse] = other && other.size >= video.size ? [other, video] : [video, other];
-    ready.set(title, best);
+    list.set(title, best);
     if (worse) {
       waiting.push({ title, file: worse.file, reason: `same code as ${best.file}` });
     }
   }
-  return { total: files.length, ready: [...ready.values()], waiting };
+  return { total: files.length, ready: [...ready.values()], uploaded: [...uploaded.values()], waiting };
 }
 
 function printWaiting(waiting) {
@@ -222,6 +241,73 @@ async function uploadVideo(creds, { title, file, size }, state, save, label) {
   return true;
 }
 
+/** The programs that make the previews, checked before uploading anything. */
+function checkTools() {
+  const missing = [['python', '--version'], ['ffmpeg', '-version'], ['ffprobe', '-version']]
+    .filter(([tool, option]) => spawnSync(tool, [option]).status !== 0)
+    .map(([tool]) => tool);
+  if (missing.length) {
+    throw new Error(`Not found in the PATH: ${missing.join(', ')}. If you have just installed it, open a new terminal.`);
+  }
+}
+
+/** Makes the preview clip, unless it is already there. */
+function makePreview({ title, file }, previews) {
+  const target = path.join(previews, `${title}-preview.mp4`);
+  if (fs.existsSync(target)) {
+    return;
+  }
+  const { status, stdout, stderr, error } = spawnSync('python', [PREVIEW_SCRIPT, '--input', file, '--output', previews], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+  });
+  if (error || status !== 0 || !fs.existsSync(target)) {
+    throw new Error(`no preview: ${error?.message || stderr.trim() || stdout.split(/\r?\n/)[0]}`);
+  }
+}
+
+/** Fails unless Bunny has the whole file, because the local one may be deleted later. */
+async function checkReceived(creds, videoId) {
+  for (let attempt = 1; ; attempt++) {
+    const { status } = await bunnyJson(`${STREAM_API}/library/${creds.libraryId}/videos/${videoId}`, creds.apiKey);
+    if (BROKEN.has(status)) {
+      throw new Error(`Bunny could not process the video ${videoId} (status ${status})`);
+    }
+    if (status !== NOT_RECEIVED) {
+      return;
+    }
+    if (attempt === 5) {
+      throw new Error(`Bunny does not show the file of the video ${videoId} yet`);
+    }
+    await sleep(3000);
+  }
+}
+
+/** Moves the video out of `folder`, and removes its own subfolder if it is left empty. */
+function moveVideo(file, folder, finished) {
+  const target = path.join(finished, path.basename(file));
+  if (fs.existsSync(target)) {
+    throw new Error(`not moved: ${target} already exists`);
+  }
+  fs.mkdirSync(finished, { recursive: true });
+  try {
+    fs.renameSync(file, target);
+  } catch (err) {
+    if (['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) {
+      throw new Error('not moved: another program is using it (uTorrent, while it shares it?)');
+    }
+    throw err;
+  }
+  const parent = path.dirname(file);
+  if (path.resolve(parent) !== path.resolve(folder)) {
+    try {
+      fs.rmdirSync(parent); // only works if it is empty
+    } catch {
+      // It has something else: it stays.
+    }
+  }
+}
+
 async function run() {
   const folder = process.argv[2];
   const dryRun = process.argv.includes('--dry-run');
@@ -233,8 +319,10 @@ async function run() {
   const stateFile = path.join(folder, `bunny-upload-state-${creds.libraryId}.json`);
   const state = loadState(stateFile);
   const save = () => saveState(stateFile, state);
+  const previews = path.join(path.resolve(folder), '..', 'Previews');
+  const finished = path.join(path.resolve(folder), '..', 'Finished');
 
-  let { total, ready, waiting } = scan(folder, state);
+  let { total, ready, uploaded: pending, waiting } = scan(folder, state);
   const totalBytes = ready.reduce((sum, video) => sum + video.size, 0);
   console.log(`Library ${creds.libraryId}: ${total} videos found, ${ready.length} to upload (${formatBytes(totalBytes)}).`);
   ready.forEach(({ title, size, file }) => {
@@ -243,13 +331,37 @@ async function run() {
       console.warn('    WARNING: the name is not a code, so the site will not add this video. Rename the file.');
     }
   });
+  if (pending.length) {
+    console.log(`Already uploaded, to make the preview if missing and move to ${finished} (${pending.length}):`);
+    console.log(`  ${pending.map(video => video.title).join(', ')}`);
+  }
   printWaiting(waiting);
-  if (dryRun || !ready.length) {
+  if (dryRun || !(ready.length || pending.length)) {
     return;
   }
+  checkTools();
 
   const failed = [];
+  const unfinished = []; // uploaded, but without preview or not moved
   let uploaded = 0;
+  let moved = 0;
+
+  const finish = async (video, label) => {
+    try {
+      makePreview(video, previews);
+      await checkReceived(creds, state[video.title].videoId);
+      moveVideo(video.file, folder, finished);
+      moved++;
+      console.log(`${label}: preview ready, video moved to ${finished}`);
+    } catch (err) {
+      console.error(`${label}: uploaded, but ${err.message}. It stays in the folder.`);
+      unfinished.push(video.title);
+    }
+  };
+
+  for (const [index, video] of pending.entries()) {
+    await finish(video, `[${index + 1}/${pending.length}] ${video.title}`);
+  }
 
   // An upload takes long enough for other downloads to finish, so it looks again after each batch.
   while (ready.length) {
@@ -262,7 +374,9 @@ async function run() {
       } catch (err) {
         console.error(`\n${label}: FAILED - ${err.message}`);
         failed.push(video.title);
+        continue;
       }
+      await finish(video, label);
     }
     ({ ready, waiting } = scan(folder, state));
     ready = ready.filter(video => !failed.includes(video.title));
@@ -271,10 +385,13 @@ async function run() {
     }
   }
 
-  console.log(`\nDone. ${uploaded} uploaded, ${failed.length} failed${failed.length ? `: ${failed.join(', ')}` : ''}.`);
+  console.log(`\nDone. ${uploaded} uploaded, ${moved} moved, ${failed.length} failed${failed.length ? `: ${failed.join(', ')}` : ''}.`);
+  if (unfinished.length) {
+    console.log(`Uploaded, but still in the folder (run it again to finish them): ${unfinished.join(', ')}`);
+  }
   printWaiting(waiting);
   console.log(`Video ids saved in ${stateFile}`);
-  if (failed.length) {
+  if (failed.length || unfinished.length) {
     process.exitCode = 1;
   }
 }

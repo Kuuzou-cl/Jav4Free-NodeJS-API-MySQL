@@ -7,6 +7,9 @@
     python jav_preview.py --only ABC-123 ABC-124   solo esos codigos
     python jav_preview.py --overwrite              rehace los que ya existen
     python jav_preview.py --input D:\\videos --output D:\\previews
+    python jav_preview.py --input D:\\videos\\ABC-123.mp4   un solo video
+
+bunny-stream-upload.js lo ejecuta con cada video que termina de subir.
 
 Necesita ffmpeg y ffprobe en el PATH. No modifica los videos originales.
 """
@@ -103,12 +106,12 @@ def main():
     missing = [tool for tool in ('ffmpeg', 'ffprobe') if not shutil.which(tool)]
     if missing:
         sys.exit(f'Falta {" y ".join(missing)} en el PATH. Para instalarlos: winget install Gyan.FFmpeg')
-    if not args.input.is_dir():
-        sys.exit(f'No existe la carpeta {args.input}')
+    if not args.input.exists():
+        sys.exit(f'No existe {args.input}')
     args.output.mkdir(parents=True, exist_ok=True)
     only = {code.upper() for code in args.only or []}
 
-    files = [file for file in sorted(args.input.rglob('*'))
+    files = [file for file in ([args.input] if args.input.is_file() else sorted(args.input.rglob('*')))
              if file.is_file() and file.suffix.lower() in EXTENSIONS
              and args.output.resolve() not in file.resolve().parents
              and (not only or code_of(file) in only)]
