@@ -111,7 +111,7 @@ async function getJavs({ page, q, sort, filter }) {
 /** A video with everything its form needs, or null if it does not exist. */
 async function getJav(id) {
   const [jav] = await db.query(
-    `SELECT id, code, title, DATE_FORMAT(release_date, '%Y-%m-%d') AS release_date, poster, video, hide FROM jav.jav WHERE id = ?`,
+    `SELECT id, code, title, DATE_FORMAT(release_date, '%Y-%m-%d') AS release_date, poster, video, hide, reviewed FROM jav.jav WHERE id = ?`,
     [id]
   );
   if (!jav) return null;
@@ -164,9 +164,10 @@ async function updateJav(id, body) {
     if (body.release_date !== null && !isDate(body.release_date)) throw invalid('The release date is not right');
     fields.release_date = body.release_date;
   }
-  if (body.hide !== undefined) {
-    if (typeof body.hide !== 'boolean') throw invalid('hide is true or false');
-    fields.hide = body.hide;
+  for (const name of ['hide', 'reviewed']) {
+    if (body[name] === undefined) continue;
+    if (typeof body[name] !== 'boolean') throw invalid(`${name} is true or false`);
+    fields[name] = body[name];
   }
   const links = Object.keys(JAV_LINKS).filter(name => body[name] !== undefined);
   for (const name of links) {

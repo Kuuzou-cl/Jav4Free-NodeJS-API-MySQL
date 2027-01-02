@@ -150,7 +150,7 @@ router.post('/javs/review', async function(req, res, next) {
 });
 
 /* Any of JAV_FIELDS; idols and categories are lists of ids */
-const JAV_FIELDS = ['title', 'release_date', 'hide', 'idols', 'categories'];
+const JAV_FIELDS = ['title', 'release_date', 'hide', 'reviewed', 'idols', 'categories'];
 
 router.patch('/javs/:id', async function(req, res, next) {
   try {
